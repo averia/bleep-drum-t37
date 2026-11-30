@@ -2,6 +2,8 @@
 
 Firmwares para el módulo Eurorack BLEEP DRUM (placa V3, ATmega328P a 16 MHz y DAC MCP4921) y una app local para probarlos en un simulador y grabarlos en la placa.
 
+**[Abrir el simulador online](https://averia.github.io/bleep-drum-t37/)** — solo simulación; para grabar la placa hace falta la app local.
+
 ## La app
 
 En Windows, haz doble clic en `app/Iniciar BLEEP DRUM.bat`. Se abre el navegador con:

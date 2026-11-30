@@ -379,7 +379,7 @@ class Handler(BaseHTTPRequestHandler):
             return self.send(403, {'error': 'host no permitido'})
         if self.path in ('/', '/index.html'):
             with open(os.path.join(ROOT, 'index.html'), 'rb') as f:
-                return self.send(200, b'<!doctype html>\n' + f.read(), 'text/html; charset=utf-8')
+                return self.send(200, f.read(), 'text/html; charset=utf-8')
         if self.path == '/api/status':
             return self.send(200, {'app': 'bleep-drum', 'token': TOKEN, 'avrdude': AVRDUDE_VERSION, 'dryrun': DRYRUN})
         if self.path == '/api/firmwares':
