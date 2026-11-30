@@ -1,0 +1,6 @@
+{
+  "name": "BLEEP TEST · prueba de hardware",
+  "engine": null,
+  "order": 0,
+  "description": "Luces rojo, verde y azul al encender y luego un tono continuo. Pots, pads, botones y jacks cambian el sonido."
+}

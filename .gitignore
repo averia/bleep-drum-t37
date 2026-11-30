@@ -1,0 +1,10 @@
+# copias del chip que hace la app antes de grabar
+app/backups/
+__pycache__/
+*.pyc
+*.bak
+# restos de macOS y Google Drive
+._*
+.DS_Store
+Icon?
+desktop.ini

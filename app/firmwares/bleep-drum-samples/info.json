@@ -1,0 +1,6 @@
+{
+  "name": "BLEEP DRUM v1.0 · samples",
+  "engine": "fixed",
+  "order": 1,
+  "description": "Los cuatro samples originales con el firmware corregido y volumen por canal. Toca los cuatro sonidos al encender. Con reloj propio (no depende de millis). El ritmo corre solo a 120 BPM; SHIFT + PLAY lo para."
+}

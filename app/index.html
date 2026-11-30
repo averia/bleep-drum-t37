@@ -1,0 +1,2278 @@
+<meta charset="utf-8">
+<title>Simulador BLEEP DRUM</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@500;700&family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400;500&display=swap">
+<style>
+/* Layout: panel de sintetizador arriba (4 canales + transporte), osciloscopio al lado, laboratorio de sketches debajo. */
+:root{
+  --bg:#e9edef; --panel:#f8fafa; --panel2:#eef2f3; --fg:#182126; --muted:#56646c; --line:#c9d2d6;
+  --accent:#0b6e75; --accent-fg:#ffffff; --scope-bg:#0e1a1d; --scope-line:#58e0c4; --scope-grid:#21373b;
+  --c-red:#d93b43; --c-blue:#2f6fe4; --c-green:#1f9d5c; --c-yellow:#d99a00;
+  --warn:#b4540a; --ok:#18794e;
+  --mod:#0f1112; --mod-text:#aeb6bb; --mod-dim:#363c40; --mod-ring:#c4c9cc;
+  --f-display:"Space Grotesk",system-ui,sans-serif; --f-body:"Inter",system-ui,sans-serif; --f-mono:"JetBrains Mono",ui-monospace,Consolas,monospace;
+}
+@media (prefers-color-scheme: dark){:root:not([data-theme="light"]){
+  --bg:#0f1517; --panel:#192125; --panel2:#141b1e; --fg:#e3eaed; --muted:#93a3ab; --line:#2c3a40;
+  --accent:#4fd1c5; --accent-fg:#06201e; --scope-bg:#071113; --scope-line:#58e0c4; --scope-grid:#18292d;
+  --c-red:#ff6670; --c-blue:#6c9bff; --c-green:#45c987; --c-yellow:#f2b92b; --warn:#f0a35e; --ok:#58cf93; color-scheme:dark}}
+:root[data-theme="dark"]{
+  --bg:#0f1517; --panel:#192125; --panel2:#141b1e; --fg:#e3eaed; --muted:#93a3ab; --line:#2c3a40;
+  --accent:#4fd1c5; --accent-fg:#06201e; --scope-bg:#071113; --scope-line:#58e0c4; --scope-grid:#18292d;
+  --c-red:#ff6670; --c-blue:#6c9bff; --c-green:#45c987; --c-yellow:#f2b92b; --warn:#f0a35e; --ok:#58cf93; color-scheme:dark}
+
+*{box-sizing:border-box}
+body{background:var(--bg);color:var(--fg);font-family:var(--f-body);font-size:14px;line-height:1.5;
+  padding-block:20px 40px;padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px))}
+.wrap{max-width:1120px;margin:0 auto;display:flex;flex-direction:column;gap:18px}
+h1,h2,h3{font-family:var(--f-display);margin:0;text-wrap:balance;letter-spacing:-.01em}
+h1{font-size:28px;line-height:1.15}
+h2{font-size:17px}
+h3{font-size:14px}
+p{margin:0}
+.muted{color:var(--muted)}
+.mono{font-family:var(--f-mono);font-variant-numeric:tabular-nums}
+header{display:flex;flex-wrap:wrap;gap:14px;justify-content:space-between;align-items:flex-end}
+header .sub{max-width:62ch;color:var(--muted);margin-top:6px}
+.panel{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:14px;min-width:0}
+.panel > h2{margin-bottom:10px;display:flex;justify-content:space-between;align-items:baseline;gap:10px;flex-wrap:wrap}
+.panel > h2 small{font:400 12px var(--f-body);color:var(--muted)}
+button,select,input,textarea{font:inherit;color:inherit}
+button{background:var(--panel2);border:1px solid var(--line);border-radius:8px;padding:8px 12px;cursor:pointer;min-height:38px}
+button:hover{border-color:var(--accent)}
+button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-visible,.cell:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+button.primary{background:var(--accent);color:var(--accent-fg);border-color:var(--accent);font-weight:600}
+button[aria-pressed="true"]{background:var(--accent);color:var(--accent-fg);border-color:var(--accent)}
+.main{display:grid;grid-template-columns:minmax(0,270px) minmax(0,1fr);gap:18px;align-items:start}
+.main .module{grid-row:span 2}
+@media (max-width:860px){.main{grid-template-columns:minmax(0,1fr)}.main .module{grid-row:auto}}
+.msvg{display:block;width:100%;max-width:250px;margin:0 auto;border-radius:3px;box-shadow:0 1px 0 var(--line),0 8px 22px rgba(0,0,0,.28);touch-action:none;user-select:none}
+.msvg text{font-family:var(--f-body);fill:var(--mod-text);letter-spacing:.6px}
+.msvg .hit{cursor:pointer}
+.msvg .knob{cursor:ns-resize;outline:none}
+.msvg .knob:focus-visible .body{stroke:var(--accent);stroke-width:2.4}
+.vol{display:flex;align-items:center;gap:6px;font-size:11px;color:var(--muted)}
+.vol .bar{flex:1;height:6px;border-radius:3px;background:var(--panel);border:1px solid var(--line);overflow:hidden}
+.vol .bar i{display:block;height:100%;background:var(--c);width:100%}
+.vol.active{color:var(--fg)} .vol.active .bar{border-color:var(--c)}
+.vol b{min-width:34px;text-align:right;font-weight:600}
+.guide{display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:12px}
+.guide .card{border:1px solid var(--line);border-radius:8px;background:var(--panel2);padding:12px;display:flex;flex-direction:column;gap:6px;min-width:0}
+.guide .card p,.guide .card li{font-size:13px}
+.guide ul{margin:0;padding-left:18px;display:flex;flex-direction:column;gap:4px}
+.legend{display:grid;grid-template-columns:auto 1fr;gap:4px 10px;font-size:13px;align-items:center}
+.legend .led{display:inline-block}
+textarea.phrases{min-height:170px;white-space:pre-wrap;font-size:14px}
+.phraselist{margin:0;padding:0;list-style:none;display:flex;flex-direction:column;gap:8px;max-height:430px;overflow:auto}
+.phraselist li{border:1px solid var(--line);border-radius:8px;background:var(--panel2);padding:8px 10px;display:flex;gap:10px;align-items:flex-start}
+.phraselist li.now{border-color:var(--accent);box-shadow:0 0 0 1px var(--accent)}
+.phraselist li div{flex:1;min-width:0;display:flex;flex-direction:column}
+.phraselist li .codes{font:11.5px/1.5 var(--f-mono);color:var(--muted);word-break:break-word}
+.strips.osc .steps,.strips.osc .vol{display:none}
+.oscinfo{display:grid;grid-template-columns:repeat(auto-fit,minmax(120px,1fr));gap:8px;margin-bottom:10px}
+.oscinfo div{border:1px solid var(--line);border-radius:8px;background:var(--panel2);padding:8px 10px;display:flex;flex-direction:column;min-width:0}
+.oscinfo span{font-size:11px;color:var(--muted);text-transform:uppercase;letter-spacing:.06em}
+.oscinfo b{font:700 15px var(--f-display)}
+.fwlist{display:flex;flex-direction:column;gap:8px}
+.fw{border:1px solid var(--line);border-radius:8px;background:var(--panel2);padding:10px;display:flex;gap:10px;align-items:center;justify-content:space-between;flex-wrap:wrap}
+.fw.sel{border-color:var(--accent);box-shadow:0 0 0 1px var(--accent)}
+.fwpick{display:flex;gap:10px;align-items:flex-start;cursor:pointer;flex:1 1 220px;min-width:0}
+.fwpick > span{display:flex;flex-direction:column;min-width:0}
+.fwpick input{margin-top:4px;accent-color:var(--accent)}
+.progopts{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:8px}
+.progopts label{display:flex;flex-direction:column;gap:4px;font-size:12px;color:var(--muted)}
+.check{display:flex;gap:8px;align-items:flex-start;font-size:13px}
+.confirm{border:1px solid var(--warn);border-radius:8px;padding:10px;display:flex;flex-direction:column;gap:8px}
+.log{margin:0;max-height:260px;overflow:auto;background:var(--scope-bg);color:#d7f5ee;border-radius:8px;padding:10px;font:12px/1.45 var(--f-mono);white-space:pre-wrap;word-break:break-word}
+.checklist{margin:8px 0 0;padding-left:18px;font-size:13px;display:flex;flex-direction:column;gap:4px}
+input[type=text]{background:var(--panel2);border:1px solid var(--line);border-radius:8px;padding:8px;min-height:38px;width:100%}
+button:disabled{opacity:.45;cursor:not-allowed}
+.strips{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px}
+@media (max-width:640px){.strips{grid-template-columns:repeat(2,minmax(0,1fr))}}
+.strip{border:1px solid var(--line);border-radius:8px;background:var(--panel2);padding:10px;display:flex;flex-direction:column;gap:8px;min-width:0}
+.strip .top{display:flex;justify-content:space-between;align-items:center;gap:6px}
+.strip .name{font:700 13px var(--f-display);display:flex;align-items:center;gap:6px}
+.dot{width:10px;height:10px;border-radius:50%;background:var(--c);flex:none}
+.strip .role{font-size:11px;color:var(--muted)}
+.steps{display:grid;grid-template-columns:repeat(8,1fr);gap:3px}
+.cell{aspect-ratio:1;border-radius:3px;border:1px solid var(--line);background:var(--panel);cursor:pointer;padding:0;min-height:0;position:relative}
+.cell.on{background:var(--c);border-color:var(--c)}
+.cell.cur::after{content:"";position:absolute;inset:-3px;border:2px solid var(--fg);border-radius:5px}
+.cell.beat{border-color:var(--muted)}
+.pad{height:52px;border-radius:8px;background:var(--c);color:#fff;border:0;font:700 13px var(--f-display);letter-spacing:.02em;position:relative;overflow:hidden;touch-action:none;user-select:none}
+.pad:active,.pad.down{filter:brightness(1.18)}
+:root[data-theme="dark"] .pad,:root:not([data-theme="light"]) .pad{color:#0b1013}
+@media (prefers-color-scheme: light){:root:not([data-theme="dark"]) .pad{color:#fff}}
+:root[data-theme="light"] .pad{color:#fff}
+.pad .prog{position:absolute;left:0;bottom:0;height:4px;background:rgba(0,0,0,.45);width:0}
+.pot label{display:flex;justify-content:space-between;font-size:11px;color:var(--muted)}
+.pot input{width:100%;accent-color:var(--c);margin:2px 0 0}
+.transport{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px;margin-top:12px}
+.tbox{border:1px solid var(--line);border-radius:8px;padding:10px;background:var(--panel2);display:flex;flex-direction:column;gap:8px;min-width:0}
+.tbox h3{display:flex;justify-content:space-between;gap:8px}
+.tbox .row{display:flex;gap:6px;flex-wrap:wrap}
+.tbox .row > *{flex:1 1 auto}
+.readout{font-size:12px;color:var(--muted)}
+.leds{display:flex;gap:10px;align-items:center}
+.led{width:16px;height:16px;border-radius:50%;background:var(--panel);border:1px solid var(--line);transition:background .05s,box-shadow .05s}
+.led.on{background:var(--lc);box-shadow:0 0 10px var(--lc);border-color:var(--lc)}
+canvas{display:block;width:100%;height:190px;border-radius:8px;background:var(--scope-bg)}
+.chips{display:flex;flex-wrap:wrap;gap:6px;margin-top:10px}
+.chip{border:1px solid var(--line);border-radius:999px;padding:2px 10px;font-size:12px;background:var(--panel2);color:var(--muted)}
+.chip b{color:var(--fg);font-weight:600}
+.lab{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:14px}
+@media (max-width:860px){.lab{grid-template-columns:minmax(0,1fr)}}
+.field{display:flex;flex-direction:column;gap:6px;min-width:0}
+select{background:var(--panel2);border:1px solid var(--line);border-radius:8px;padding:8px;min-height:38px;width:100%}
+textarea{width:100%;min-height:290px;background:var(--scope-bg);color:#d7f5ee;border:1px solid var(--line);border-radius:8px;padding:10px;font:12.5px/1.5 var(--f-mono);resize:vertical;tab-size:2;white-space:pre}
+.msg{font-size:12px;min-height:18px}
+.msg.err{color:var(--warn)} .msg.ok{color:var(--ok)}
+.loaders{display:flex;flex-direction:column;gap:8px}
+.loadrow{display:flex;gap:8px;align-items:center;flex-wrap:wrap;border:1px solid var(--line);border-radius:8px;padding:6px 8px;background:var(--panel2)}
+.loadrow .lbl{display:flex;align-items:center;gap:6px;min-width:120px;font-weight:600}
+.loadrow .info{flex:1 1 140px;font-size:12px;color:var(--muted);min-width:0}
+.loadrow input[type=file]{display:none}
+.loadrow label.btn{background:var(--panel);border:1px solid var(--line);border-radius:8px;padding:6px 10px;cursor:pointer;font-size:13px}
+.budget{height:8px;border-radius:4px;background:var(--panel2);border:1px solid var(--line);overflow:hidden}
+.budget i{display:block;height:100%;background:var(--accent);width:0}
+.tablewrap{overflow-x:auto}
+table{border-collapse:collapse;width:100%;min-width:560px;font-size:12.5px}
+th,td{text-align:left;padding:6px 8px;border-bottom:1px solid var(--line);white-space:nowrap}
+th{font:600 11px var(--f-body);text-transform:uppercase;letter-spacing:.06em;color:var(--muted)}
+kbd{font:12px var(--f-mono);border:1px solid var(--line);border-bottom-width:2px;border-radius:4px;padding:0 5px;background:var(--panel2)}
+details summary{cursor:pointer;font-family:var(--f-display);font-weight:700;font-size:15px}
+@media (prefers-reduced-motion: reduce){*{transition:none!important}}
+</style>
+
+<div class="wrap">
+  <header>
+    <div>
+      <h1>Simulador BLEEP DRUM</h1>
+      <p class="sub">Los cuatro firmwares del módulo (batería con samples, batería sintetizada, oscilador con filtro y voz sintética) ejecutándose en el navegador. Pruébalos, grábalos en la placa con Atmel-ICE o AVRISP mkII, edita el código o carga tus propios samples.</p>
+    </div>
+    <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">
+      <span class="chip" id="audioState">audio apagado</span>
+      <button class="primary" id="audioBtn">Iniciar audio</button>
+    </div>
+  </header>
+
+  <div class="main">
+    <section class="panel module" aria-label="Módulo">
+      <h2>Módulo <small>panel T37, 8 HP</small></h2>
+      <div id="module"></div>
+      <p class="readout" style="margin-top:10px">Arrastra un potenciómetro (también rueda o flechas). Clic en un jack de gate lo mantiene mientras lo pulsas, en CLOCK activa o apaga el reloj y en RESET envía un pulso. El anillo de cada potenciómetro muestra el volumen guardado.</p>
+    </section>
+    <section class="panel" aria-label="Controles">
+      <h2>Controles <small>Canal 1 rojo · 2 azul · 3 verde · 4 amarillo (de izquierda a derecha en el módulo)</small></h2>
+      <div class="oscinfo" id="oscInfo" hidden>
+        <div><span>Modelo (TAP)</span><b id="oModel"></b></div>
+        <div><span>Onda (PLAY)</span><b id="oWave"></b></div>
+        <div><span>Filtro (REC)</span><b id="oFilter"></b></div>
+        <div><span>Drone / octava</span><b id="oDrone"></b></div>
+        <div><span>Timbre es</span><b id="oTimbre"></b></div>
+      </div>
+      <div class="oscinfo" id="talkInfo" hidden>
+        <div><span>Cada trigger dice (TAP)</span><b id="tMode"></b></div>
+        <div><span>Frase</span><b id="tPhrase"></b></div>
+        <div><span>Voz (pot azul)</span><b id="tVoice"></b></div>
+        <div><span>Filtro (REC)</span><b id="tFilter"></b></div>
+        <div><span>Pot de tono</span><b id="tScale"></b></div>
+      </div>
+      <div style="margin-bottom:10px" id="talkPulseRow" hidden><button class="primary" id="clockPulse">Enviar un trigger al canal 1</button></div>
+      <div class="strips" id="strips"></div>
+
+      <div class="transport">
+        <div class="tbox">
+          <h3>Reloj externo <span class="readout">jack CLOCK</span></h3>
+          <div class="row"><button id="extBtn" aria-pressed="false">Apagado</button></div>
+          <label class="readout" for="bpm">Tempo <b class="mono" id="bpmVal">110</b> BPM (1 pulso = 1 paso)</label>
+          <input type="range" id="bpm" min="50" max="220" value="110">
+        </div>
+        <div class="tbox">
+          <h3>TAP <span class="readout">reloj interno</span></h3>
+          <div class="row"><button id="tapBtn">TAP</button><button id="resetBtn">RESET</button></div>
+          <div class="readout" id="tapInfo">Sin tempo interno. Pulsa TAP al menos 2 veces.</div>
+        </div>
+        <div class="tbox">
+          <h3>Botones <span class="readout">PLAY · REC · SHIFT</span></h3>
+          <div class="row"><button id="playBtn">PLAY</button><button id="recBtn">REC</button><button id="shiftBtn">SHIFT</button></div>
+          <div class="readout" id="modeInfo"></div>
+        </div>
+        <div class="tbox">
+          <h3>LED RGB</h3>
+          <div class="leds">
+            <span class="led" id="ledR" style="--lc:var(--c-red)"></span>
+            <span class="led" id="ledG" style="--lc:var(--c-green)"></span>
+            <span class="led" id="ledB" style="--lc:var(--c-blue)"></span>
+          </div>
+          <div class="readout">Misma lógica que led.cpp</div>
+        </div>
+      </div>
+      <p class="readout" style="margin-top:12px">Teclado: <kbd>1</kbd> <kbd>2</kbd> <kbd>3</kbd> <kbd>4</kbd> disparan los canales, <kbd>T</kbd> TAP, <kbd>P</kbd> PLAY, <kbd>R</kbd> REC, <kbd>S</kbd> SHIFT (mantener). SHIFT + pot: volumen del canal (el pot no actúa hasta alcanzar el valor guardado, marcado con ⟲). SHIFT + canal: reproduce al revés. SHIFT + TAP: borra el paso actual. Para grabar gates: PLAY a modo 1 y pulsa un canal.</p>
+    </section>
+
+    <section class="panel" aria-label="Salida">
+      <h2>Salida del DAC <small class="mono" id="dacVal">128</small></h2>
+      <canvas id="scope" aria-label="Osciloscopio de la salida del MCP4921"></canvas>
+      <div class="chips">
+        <span class="chip">paso <b class="mono" id="stepVal">0</b>/16</span>
+        <span class="chip">reloj <b id="clkSrc">externo</b></span>
+        <span class="chip">el pot controla <b id="pmVal">pitch</b></span>
+        <span class="chip">ISR <b class="mono" id="isrRate">12 195 Hz</b></span>
+      </div>
+      <p class="readout" style="margin-top:10px">Se ve la última tercera parte de segundo, un punto cada 8 ticks. 128 es el centro del DAC (2,5 V); la etapa analógica lo convierte en ±10 V.</p>
+    </section>
+  </div>
+
+  <section class="panel" aria-label="Frases de BLEEP TALK" id="talkPanel" hidden>
+    <h2>Frases <small>BLEEP TALK · una por línea, hasta 16</small></h2>
+    <div class="lab">
+      <div class="field">
+        <label for="phraseText"><b>Escribe en español</b></label>
+        <textarea id="phraseText" class="phrases" spellcheck="false"></textarea>
+        <label class="check"><input type="checkbox" id="theta"> Distinguir c y z como en España</label>
+        <p class="readout">Para inglés o efectos, escribe códigos SpeakJet entre corchetes: <span class="mono">[HE EHLL OW]</span>, <span class="mono">[DTMF5 P2 R3]</span>, <span class="mono">[SPEED 90 PITCH 120]</span>.</p>
+        <div>
+          <div class="readout" style="display:flex;justify-content:space-between"><span>Memoria de frases (EEPROM)</span><span class="mono" id="phraseBytes"></span></div>
+          <div class="budget"><i id="phraseBar"></i></div>
+        </div>
+        <div class="msg" id="phraseErr" role="status"></div>
+        <div style="display:flex;gap:8px;flex-wrap:wrap"><button class="primary" id="phraseBtn">Grabar solo las frases en la placa</button></div>
+        <div class="confirm" id="phraseConfirm" hidden>
+          <p id="phraseAsk"></p>
+          <div style="display:flex;gap:8px;flex-wrap:wrap"><button class="primary" id="phraseYes">Sí, grabarlas</button><button id="phraseNo">Cancelar</button></div>
+        </div>
+        <div class="msg" id="phraseMsg" role="status"></div>
+        <p class="readout">Usa el programador elegido en «Firmwares y programación». La primera vez, graba ahí BLEEP TALK: se graba junto con estas frases. Para cambiar solo las frases, deja marcada la versión que tiene el chip (si eliges otro firmware, se supone la v1.1).</p>
+      </div>
+      <div class="field">
+        <b>Frases convertidas</b>
+        <ol class="phraselist" id="phraseList"></ol>
+      </div>
+    </div>
+  </section>
+
+  <section class="panel" aria-label="Instrucciones de BLEEP TALK">
+    <details id="talkGuide">
+      <summary>Instrucciones de BLEEP TALK (voz al estilo SpeakJet)</summary>
+      <div class="guide" style="margin-top:10px">
+        <div class="card">
+          <h3>Potenciómetros</h3>
+          <div class="tablewrap"><table style="min-width:0">
+            <thead><tr><th>Pot</th><th>Normal</th><th>Con SHIFT</th></tr></thead>
+            <tbody>
+              <tr><td>Rojo</td><td>Tono</td><td>Velocidad</td></tr>
+              <tr><td>Azul</td><td>Tipo de voz</td><td>Tamaño de la garganta</td></tr>
+              <tr><td>Verde</td><td>Corte del filtro</td><td>Entonación</td></tr>
+              <tr><td>Amarillo</td><td>Resonancia</td><td>Volumen</td></tr>
+            </tbody>
+          </table></div>
+          <p>Con el filtro paso bajo y el corte al máximo, la voz sale sin filtrar. El tono y el corte tienen topes para que la voz no desaparezca: tono de 50 a 400 Hz (100 Hz en el centro) y paso bajo desde unos 400 Hz.</p>
+          <p><b>Al encender</b> dice la primera frase con la voz y el tono de serie, sin hacer caso a los potenciómetros.</p>
+        </div>
+        <div class="card">
+          <h3>Voces (pot azul)</h3>
+          <p>De izquierda a derecha: Hombre, Mujer, Niño, Gigante, Robot, Susurro, Alien y SpeakJet. Robot y SpeakJet hablan sin entonación.</p>
+        </div>
+        <div class="card">
+          <h3>Trigger 1 y modos (TAP)</h3>
+          <ul>
+            <li><b>LED rojo · Frase:</b> cada trigger dice la frase siguiente.</li>
+            <li><b>LED verde · Palabra:</b> cada trigger dice una palabra.</li>
+            <li><b>LED azul · Sílaba:</b> cada trigger dice una sílaba.</li>
+            <li><b>LED amarillo · Repetir:</b> cada trigger repite la última frase elegida.</li>
+          </ul>
+          <p>El trigger es el pad rojo o su jack de gate (fila de arriba, el primero). La entrada CLOCK no se usa. Un trigger que llega antes de acabar corta y pasa a lo siguiente.</p>
+        </div>
+        <div class="card">
+          <h3>Botones</h3>
+          <ul>
+            <li><b>PLAY:</b> igual que el trigger 1. SHIFT + PLAY calla.</li>
+            <li><b>TAP:</b> cambia el modo. SHIFT + TAP vuelve a la primera frase.</li>
+            <li><b>REC:</b> filtro paso bajo, banda o alto.</li>
+            <li><b>SHIFT + REC:</b> el pot rojo pasa de 50–400 Hz a 1 V por octava aproximado, y vuelve.</li>
+          </ul>
+        </div>
+        <div class="card">
+          <h3>Pads, gates y jacks</h3>
+          <ul>
+            <li><b>Pad y gate 1:</b> trigger. Con SHIFT, dice la frase 5.</li>
+            <li><b>Pads y gates 2 a 4:</b> dicen las frases 2 a 4. Con SHIFT, las 6 a 8.</li>
+            <li><b>RESET:</b> vuelve a la primera frase.</li>
+            <li><b>PITCH:</b> CV de tono, tipo de voz, corte y resonancia.</li>
+          </ul>
+        </div>
+        <div class="card">
+          <h3>Qué se parece al SpeakJet</h3>
+          <p>Usa su numeración de pausas, comandos, alófonos y efectos. El sonido lo genera un sintetizador propio, así que no suena igual que el chip. Los efectos 200 a 254 son aproximaciones. No hace nada con los puertos de salida del chip.</p>
+        </div>
+      </div>
+    </details>
+  </section>
+
+  <section class="panel" aria-label="Firmwares y programación" id="progPanel">
+    <h2>Firmwares y programación <small id="progState">comprobando la app local…</small></h2>
+    <div class="lab">
+      <div class="field">
+        <b>Firmwares</b>
+        <div id="fwList" class="fwlist" role="radiogroup" aria-label="Firmware que se va a grabar"></div>
+        <details id="addBox">
+          <summary>Añadir un firmware (.hex)</summary>
+          <div class="field" style="margin-top:8px">
+            <input type="text" id="addName" placeholder="Nombre" maxlength="60" aria-label="Nombre del firmware">
+            <input type="text" id="addDesc" placeholder="Descripción (opcional)" maxlength="300" aria-label="Descripción">
+            <input type="file" id="addFile" accept=".hex" aria-label="Archivo HEX">
+            <div><button id="addBtn">Guardar en la app</button></div>
+            <p class="readout">Debe ser un Intel HEX para ATmega328 sin pasar de 32 KB. Se guarda en la carpeta <span class="mono">firmwares</span>.</p>
+          </div>
+        </details>
+      </div>
+      <div class="field">
+        <div class="progopts">
+          <label>Programador
+            <select id="pgm"><option value="atmelice">Atmel-ICE (ISP)</option><option value="avrisp2">AVRISP mkII</option></select>
+          </label>
+          <label>Chip
+            <select id="mcu"><option value="m328p">ATmega328P</option><option value="m328">ATmega328</option></select>
+          </label>
+          <label>Reloj ISP
+            <select id="isp"><option value="slow">Lento y seguro (125 kHz)</option><option value="fast">Normal</option></select>
+          </label>
+        </div>
+        <label class="check"><input type="checkbox" id="backup" checked> Guardar antes una copia de lo que hay en el chip</label>
+        <div style="display:flex;gap:8px;flex-wrap:wrap">
+          <button id="detectBtn">Detectar chip</button>
+          <button class="primary" id="flashBtn">Grabar en la placa</button>
+        </div>
+        <div class="confirm" id="flashConfirm" hidden>
+          <p id="flashAsk"></p>
+          <div style="display:flex;gap:8px;flex-wrap:wrap"><button class="primary" id="flashYes">Sí, grabar</button><button id="flashNo">Cancelar</button></div>
+        </div>
+        <div class="msg" id="progMsg" role="status"></div>
+        <pre class="log" id="progLog" hidden></pre>
+        <details>
+          <summary>Fusibles (solo chips nuevos)</summary>
+          <div class="field" style="margin-top:8px">
+            <p class="readout">Escribe <span class="mono">lfuse 0xFF · hfuse 0xD9 · efuse 0xFD</span>: resonador externo de 16 MHz, sin bootloader y detección de caída de tensión a 2,7 V. Un chip de fábrica va a 1 MHz y necesita esto una vez. Sin un resonador que funcione, el chip dejará de responder por ISP.</p>
+            <label class="check"><input type="checkbox" id="resonator"> El resonador QF1 de 16 MHz está soldado en la placa</label>
+            <div><button id="fuseBtn">Escribir fusibles</button></div>
+            <div class="confirm" id="fuseConfirm" hidden>
+              <p>Se van a cambiar los fusibles del chip conectado.</p>
+              <div style="display:flex;gap:8px;flex-wrap:wrap"><button class="primary" id="fuseYes">Sí, escribirlos</button><button id="fuseNo">Cancelar</button></div>
+            </div>
+          </div>
+        </details>
+        <details open>
+          <summary>Antes de grabar</summary>
+          <ul class="checklist">
+            <li>Alimenta el módulo desde el bus Eurorack: ni el Atmel-ICE ni el AVRISP mkII le dan corriente.</li>
+            <li>Desenchufa los jacks de RESET y CLOCK. La línea MISO del ISP se comparte con el circuito de RESET.</li>
+            <li>Conecta el cable de 6 pines al conector AVR_ISP respetando el pin 1 (MISO). En el Atmel-ICE usa el puerto marcado AVR, no el SAM.</li>
+            <li>En Windows, el AVRISP mkII necesita un driver USB que avrdude pueda abrir (libusb o WinUSB, por ejemplo con Zadig). El Atmel-ICE normalmente funciona sin instalar nada.</li>
+          </ul>
+        </details>
+      </div>
+    </div>
+  </section>
+
+  <section class="panel" aria-label="Laboratorio">
+    <h2>Laboratorio de sketches <small>prueba otros motores y mezclas sin grabar la placa</small></h2>
+    <div class="lab">
+      <div class="field">
+        <label for="preset"><b>Sketch</b></label>
+        <select id="preset"></select>
+        <p class="readout" id="presetDesc"></p>
+        <label for="code"><b>Código del motor</b> <span class="readout">(JavaScript; <span class="mono">voice</span> se llama en cada tick del DAC)</span></label>
+        <textarea id="code" spellcheck="false"></textarea>
+        <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center">
+          <button class="primary" id="applyBtn">Aplicar código</button>
+          <button id="resetCodeBtn">Restaurar preset</button>
+          <span class="msg" id="codeMsg" role="status"></span>
+        </div>
+      </div>
+      <div class="field">
+        <b>Samples propios</b>
+        <p class="readout">Carga un WAV por canal. Se remuestrea a 12,2 kHz, se normaliza y se guarda en 8 bits, igual que las tablas de <span class="mono">samples.cpp</span>. Solo suenan en los sketches de samples.</p>
+        <div class="loaders" id="loaders"></div>
+        <div>
+          <div class="readout" style="display:flex;justify-content:space-between"><span>Flash para samples (ATmega328, aprox.)</span><span class="mono" id="budgetTxt"></span></div>
+          <div class="budget"><i id="budgetBar"></i></div>
+        </div>
+        <div class="msg" id="loadMsg" role="status"></div>
+      </div>
+    </div>
+  </section>
+
+  <section class="panel" aria-label="Instrucciones de BLEEP VOICE">
+    <details id="oscGuide">
+      <summary>Instrucciones de BLEEP VOICE (oscilador con filtro)</summary>
+      <div class="guide" style="margin-top:10px">
+        <div class="card">
+          <h3>Potenciómetros</h3>
+          <div class="tablewrap"><table style="min-width:0">
+            <thead><tr><th>Pot</th><th>Normal</th><th>Con SHIFT</th></tr></thead>
+            <tbody>
+              <tr><td>Rojo</td><td>Frecuencia</td><td>Timbre</td></tr>
+              <tr><td>Azul</td><td>Afinación fina (±1 semitono)</td><td>Decay</td></tr>
+              <tr><td>Verde</td><td>Corte del filtro</td><td>Envolvente → corte</td></tr>
+              <tr><td>Amarillo</td><td>Resonancia</td><td>Volumen</td></tr>
+            </tbody>
+          </table></div>
+          <p>Con SHIFT no cambia nada hasta que mueves el pot. Al soltar, los pots que has usado no actúan hasta volver a su posición anterior.</p>
+        </div>
+        <div class="card">
+          <h3>Botones</h3>
+          <ul>
+            <li><b>PLAY:</b> onda siguiente. Con SHIFT, anterior.</li>
+            <li><b>TAP:</b> modelo de síntesis siguiente. Con SHIFT, anterior.</li>
+            <li><b>REC:</b> filtro paso bajo, paso banda o paso alto.</li>
+            <li><b>SHIFT:</b> segunda función de los pots.</li>
+          </ul>
+        </div>
+        <div class="card">
+          <h3>Pads y gates</h3>
+          <ul>
+            <li><b>Rojo:</b> gate. Abre la envolvente mientras se mantiene.</li>
+            <li><b>Azul:</b> una octava abajo mientras se mantiene.</li>
+            <li><b>Verde:</b> una octava arriba mientras se mantiene.</li>
+            <li><b>Amarillo:</b> drone sí o no. Con drone el oscilador suena siempre; sin él, solo con gate o CLOCK.</li>
+          </ul>
+          <p class="readout">La fila superior de jacks hace lo mismo que cada pad. Un gate en el amarillo alterna el drone.</p>
+        </div>
+        <div class="card">
+          <h3>Jacks</h3>
+          <ul>
+            <li><b>CLOCK:</b> cada pulso dispara la envolvente (ataque corto y caída).</li>
+            <li><b>RESET:</b> sincronismo duro. Reinicia la fase del oscilador, hasta frecuencias de audio.</li>
+            <li><b>PITCH rojo:</b> aproximadamente 1 V por octava, sin calibrar. Al enchufarlo, el pot rojo pasa a cubrir la mitad del recorrido.</li>
+            <li><b>PITCH azul, verde y amarillo:</b> CV de afinación fina, corte y resonancia.</li>
+          </ul>
+        </div>
+        <div class="card">
+          <h3>Modelos y LED</h3>
+          <ul>
+            <li><b>Rojo · ANALOG:</b> seno, triángulo, sierra, pulso, sierra + sub, dos sierras.</li>
+            <li><b>Verde · FM:</b> ratios 1, 2, 3, 0,5, 3,5 y 7.</li>
+            <li><b>Azul · FOLD:</b> seno, triángulo y seno + octava plegados.</li>
+            <li><b>Amarillo · ACORDE:</b> enjambre, octavas, quinta, mayor, menor, sus4.</li>
+            <li><b>Magenta · RUIDO:</b> blanco, a reloj, metálico, polvo.</li>
+          </ul>
+          <p>El LED parpadea tantas veces como el número de onda, o de filtro al pulsar REC. Con SHIFT se pone blanco. Los ajustes se guardan solos a los 3 segundos.</p>
+        </div>
+      </div>
+    </details>
+  </section>
+
+  <section class="panel" aria-label="Instrucciones">
+    <h2>Instrucciones de BLEEP DRUM <small>firmwares de batería: samples y síntesis</small></h2>
+    <div class="guide">
+      <div class="card">
+        <h3>Conexiones</h3>
+        <ul>
+          <li><b>Fila superior (tr):</b> cuatro entradas de gate, una por canal. Un gate alto dispara el sample igual que el pad.</li>
+          <li><b>CLOCK:</b> cada pulso avanza un paso de la secuencia (16 pasos).</li>
+          <li><b>RESET:</b> un pulso devuelve la secuencia al paso 1 en el siguiente reloj.</li>
+          <li><b>PITCH:</b> entradas de CV por canal. Se suman al potenciómetro y mueven el tono.</li>
+          <li><b>OUT:</b> salida de audio con los cuatro canales mezclados (unos ±10 V).</li>
+        </ul>
+      </div>
+      <div class="card">
+        <h3>Tocar un canal</h3>
+        <ul>
+          <li>Pulsa el pad grande o manda un gate: el sample suena una vez.</li>
+          <li><b>Potenciómetro:</b> tono del canal. Hacia la izquierda baja, hacia la derecha sube. Tiene un tope grave para que el sonido no desaparezca.</li>
+          <li><b>Al encender</b> suenan los cuatro canales seguidos, sin hacer caso a los potenciómetros.</li>
+          <li><b>SHIFT + potenciómetro:</b> volumen del canal, de 0 al máximo. El tono no cambia.</li>
+          <li><b>SHIFT + pad:</b> ese disparo suena al revés.</li>
+        </ul>
+      </div>
+      <div class="card">
+        <h3>Recoger el valor</h3>
+        <p>Al pulsar o soltar SHIFT, el potenciómetro no actúa hasta alcanzar el valor que tenía ese parámetro (o cruzarlo). Así el tono y el volumen no pegan saltos.</p>
+        <p>Al encender, el volumen está al máximo: para bajarlo, lleva primero el potenciómetro hasta arriba con SHIFT pulsado y luego bájalo. En el simulador lo ves como un círculo hueco en el anillo del potenciómetro y un ⟲ junto al valor.</p>
+      </div>
+      <div class="card">
+        <h3>Secuenciador</h3>
+        <ul>
+          <li>Hay una secuencia de 16 pasos por canal. Se edita en las rejillas del simulador o grabando.</li>
+          <li><b>PLAY:</b> alterna la grabación de gates. Con el LED verde apagado, cada pad que pulses se escribe en el paso actual.</li>
+          <li><b>REC:</b> alterna el guardado del pitch de cada paso. Se guarda, pero este firmware todavía no lo reproduce.</li>
+          <li><b>SHIFT + TAP:</b> borra los gates del paso actual.</li>
+        </ul>
+      </div>
+      <div class="card">
+        <h3>Reloj</h3>
+        <ul>
+          <li>Al encender, el ritmo corre solo a <b>120 BPM</b>.</li>
+          <li><b>SHIFT + PLAY</b> lo para y lo reanuda desde el paso 1.</li>
+          <li>Con pulsos en CLOCK, manda el reloj externo. Si se para, el ritmo se para.</li>
+          <li>Pulsa <b>TAP</b> al ritmo de la negra para cambiar el tempo: cada tap son 4 pasos. Con un tempo marcado, si el reloj externo falta 1,5 s sigue el interno.</li>
+          <li>Hacen falta al menos dos taps, separados entre 0,1 y 2 segundos.</li>
+        </ul>
+      </div>
+      <div class="card">
+        <h3>LED RGB</h3>
+        <div class="legend">
+          <span class="led on" style="--lc:var(--c-red)"></span><span>Rojo: SHIFT pulsado, o REC en modo 0</span>
+          <span class="led on" style="--lc:var(--c-green)"></span><span>Verde: modo normal. Apagado = grabando gates</span>
+          <span class="led on" style="--lc:var(--c-blue)"></span><span>Azul: SHIFT pulsado</span>
+        </div>
+        <p class="readout">La serigrafía del panel dice TAB, pero el botón es TAP.</p>
+      </div>
+    </div>
+  </section>
+
+  <section class="panel" aria-label="Guía de montaje">
+    <details>
+      <summary>Lista de componentes (guía de montaje v1.0)</summary>
+      <div class="tablewrap" style="margin-top:10px">
+        <table>
+          <thead><tr><th>Cant.</th><th>Valor</th><th>Referencias</th></tr></thead>
+          <tbody>
+            <tr><td>2</td><td>1k</td><td>R1, R55</td></tr>
+            <tr><td>14</td><td>100k</td><td>R4, R5, R6, R7, R11, R12, R13, R14, R15, R16, R17, R20, R21, R56</td></tr>
+            <tr><td>4</td><td>10k</td><td>R3, R8, R9, R10</td></tr>
+            <tr><td>1</td><td>24,9k</td><td>R50</td></tr>
+            <tr><td>2</td><td>39k</td><td>R45, R46</td></tr>
+            <tr><td>2</td><td>1N5819</td><td>D1, D2</td></tr>
+            <tr><td>6</td><td>100n</td><td>C1, C2, C3, C7, C27, C28</td></tr>
+            <tr><td>2</td><td>100p</td><td>C21, C22</td></tr>
+            <tr><td>1</td><td>47p</td><td>C29</td></tr>
+            <tr><td>6</td><td>MT3904 (NPN)</td><td>Q1 a Q6</td></tr>
+            <tr><td>1</td><td>Resonador 16 MHz</td><td>QF1</td></tr>
+            <tr><td>3</td><td>10 µF electrolítico (ojo con la polaridad)</td><td>C5, C6, C24</td></tr>
+            <tr><td>2</td><td>47 µF electrolítico (ojo con la polaridad)</td><td>C25, C30</td></tr>
+            <tr><td>1</td><td>ATMEGA328P-AU</td><td>IC6</td></tr>
+            <tr><td>1</td><td>MCP4921</td><td>IC4</td></tr>
+            <tr><td>1</td><td>MCP6004</td><td>U1</td></tr>
+            <tr><td>1</td><td>TL072</td><td>IC10</td></tr>
+            <tr><td>1</td><td>7805DT</td><td>IC2</td></tr>
+            <tr><td>11</td><td>Thonkiconn</td><td>AUDIO_OUT, CLOCK, CV_B, CV_G, CV_R, CV_Y, IN_B, IN_G, IN_R, IN_Y, RESET_CLOCK</td></tr>
+            <tr><td>4</td><td>Potenciómetro vertical</td><td>POT_B, POT_G, POT_R, POT_Y</td></tr>
+            <tr><td>4</td><td>Pulsador CK (D6R)</td><td>SW_B, SW_G, SW_R, SW_Y</td></tr>
+            <tr><td>4</td><td>Pulsador momentáneo</td><td>SW_PL, SW_RE, SW_SH, SW_TA</td></tr>
+            <tr><td>1</td><td>LED RGB</td><td>LED_RGB</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </details>
+  </section>
+
+  <section class="panel" aria-label="Pines">
+    <details>
+      <summary>Mapa de pines: firmware ↔ esquema V3</summary>
+      <div class="tablewrap" style="margin-top:10px">
+        <table>
+          <thead><tr><th>Pin Arduino</th><th>MCU</th><th>Red del esquema</th><th>Función en el sketch</th></tr></thead>
+          <tbody>
+            <tr><td>A0</td><td>PC0 / ADC0</td><td>MCP6004 B</td><td>Pot + CV canal 1 (rojo)</td></tr>
+            <tr><td>A1</td><td>PC1 / ADC1</td><td>MCP6004 A</td><td>Pot + CV canal 2 (azul)</td></tr>
+            <tr><td>A6</td><td>ADC6</td><td>MCP6004 D</td><td>Pot + CV canal 3 (verde)</td></tr>
+            <tr><td>A7</td><td>ADC7</td><td>MCP6004 C</td><td>Pot + CV canal 4 (amarillo)</td></tr>
+            <tr><td>17 · 16 · 18 · 19</td><td>PC3 · PC2 · PC4 · PC5</td><td>SW_RED · SW_BLUE · SW_GREEN · SW_YELLOW</td><td>Botón o gate (por NPN) de los canales 1 a 4, activos a nivel bajo</td></tr>
+            <tr><td>3 · 4 · 7 · 8</td><td>PD3 · PD4 · PD7 · PB0</td><td>SW_PLAY · SW_REC · SW_TAP · SW_SHIFT</td><td>PLAY, REC, TAP, SHIFT</td></tr>
+            <tr><td>2</td><td>PD2 / INT0</td><td>CLOCK_IN (Q5 invierte)</td><td>Reloj externo, interrupción FALLING</td></tr>
+            <tr><td>12</td><td>PB4 / MISO</td><td>RESET_CLOCK (Q6 invierte)</td><td>Reset de secuencia</td></tr>
+            <tr><td>10 · 11 · 13</td><td>PB2 · PB3 · PB5</td><td>SS · MOSI · SCK</td><td>SPI al MCP4921 (CS, SDI, SCK)</td></tr>
+            <tr><td>6 · 5 · 9</td><td>PD6 · PD5 · PB1</td><td>LED_RED · LED_GREEN · LED_BLUE</td><td>LED RGB</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </details>
+  </section>
+</div>
+
+<script>
+"use strict";
+/* ============ Datos de los samples (samples.cpp, 8 bits sin signo, centro 127) ============ */
+const SAMPLES_B64 = {"kick": "f39/f39/f39/f39/f39/f35+fn5+fn5+fn5+fn5+fn5+fn5+fn5+fX19fX19fX19fX19fX19fX19fX19fHx8fHx8fHx8fHx8fHx8fHx8fHt7e3t7e3t7e3t7e3t7e3t7enp6enp6enp6enp6enp6enp6eXl5eXl5eXl5eXl5eXl5eXl5eXl5eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh3eHd3d3d3d3d3d3d3d3d3d3d3eHd4d3h3enx9fX9/gIGBgYCChouRmJ6lteb/+Obk8PDp5OTk4NzZ2NjU0czHwsC+vbq4trOuqKCZk46Ignt0bmdhXFdST0tHQz86NTIyMS8tLSwrKisqKiopKSotLzAyNDY3Oj09P0FCREdKTVBVWV1gY2hscHV5fYGEiY+Vm6Kmq7C2ur/Cw8TExcbIycnJycrKy8vKy8rHxsXEwr+8urq6ube0sa6sqaWhm5eUjoiCfnl1cWtnZGBeW1hWU1BPTEpHREA+PDk3ODk3NjY2NTU0MzIyNDU2Nzg3Nzg7PDw9Pj8/QEFCQkRHSElKTE9RUlRZXGBiZWhrb3J2eHt/goSHiYuNkJOWmp6ipairr7K2ury/wcTHyczOz9DR0tLS0dHR0tPS0tPT09PU1dXV1NLQzczLycjHxsTCwL++vLu5ube1s7GurKmmop+cmZWSj4yIhYJ/fHl2dHFubGlnZGJfXVtYVlRSUE5MS0lHRkRDQUA/Pj08Ozo5OTg3Nzc2NjY2NjY2Nzc3ODg5OTo6Ozs8PD0+Pj9AQEFCQkNEREVGR0dISUpLTE1PUFFTVFZXWVpcXmBhY2VnaWttb3FzdXd5e31/gYOFh4mLjY+Rk5WXmZueoKKkpqiqrK6ws7S2uLq8vr/BwsTFxsjJysvMzM3Ozs/P0NDQ0dHR0dHR0dHQ0NDQz8/Ozs3NzMzLysrJyMfHxsXEw8LBwL++vby7ubi3trWzsrGvrqyrqaimpKOhn52cmpiWlJGPjYuJh4SCgH58end1c3FvbWtpZ2ZkYmBfXVxaWVdWVFNRUE9OTEtKSUdGRURDQkFAPz49PDs6OTk4Nzc2NjU1NTQ0NDQ0NDQ0NDQ0NDU1NTU2NjY2Nzc3ODg5OTk6Ojs7PDw9PT4+Pz9AQUFCQkNERUVGR0dISUpKS0xNTU5PUFFRUlNUVVZWV1hZWltcXV5fYGJjZGVmaGlqbG1ucHFzdHV3eHp7fX6AgYOEhoeIiouNjpCRkpSVlpiZm5ydnqChoqSlpqipqqytrrCxsrS1tre5uru8vr/AwcLDxMXGx8jJysrLzMzNzc7Ozs7Pz8/Pz8/Pz8/Pz87Ozs7Ozc3NzczMzMzLy8vKysrJycjIyMfGxsXFxMPDwsHAwL++vby7u7q5uLe2tbSzsrGwr6+urayrqqmop6alpKOioaCenZybmZiXlZSSkY+OjIuJh4aEg4F/fnx7eXd2dHNxcG5tbGppaGZlZGJhYF9eXVtaWVhXVlVUU1JRUE9OTUxLS0pJSEdGRkVERENCQkFAQD8+Pj09PDw7Ozs6Ojk5OTk4ODg4ODg4ODg4ODg4ODg4OTk5OTo6Ojs7Ozw8PD09PT4+Pj8/P0BAQEFBQUJCQ0NDRERFRUZGR0dISUlKSktLTE1NTk9PUFBRUlJTVFRVVVZXV1hYWVpaW1xcXV5fX2BhYmJjZGVmZ2hpamtsbW5vcHFyc3R1dnd5ent8fX5/gYKDhIWGh4iJi4yNjo+QkZKTlJWXmJmam5ydnp+goaKjpKWmp6ipqqusra6vsLGys7S1tre4ubq7u7y9vr/AwMHCw8PExcXGxsfHyMjJycnJysrKysrKysrKysrJycnJycjIyMjHx8fGxsbFxcXExMTDw8PCwsLBwcDAv7+/vr69vLy7u7q5ubi3t7a1tLSzsrGwsK+urayrq6qpqKenpqWko6OioaCfnp6dnJuamZiXlpWUk5KRkI+OjYuKiYiGhYSDgYB/fXx7eXh3dnRzcnBvbm1sa2loZ2ZlZGNiYWBfXl1cW1pZWVhXVlVVVFNSUlFQUE9OTk1MTEtLSkpJSUhIR0dGRkZFRURERENDQ0JCQkJBQUFBQUBAQEBAQEBAQEBAQEBBQUFBQUJCQkJDQ0NEREVFRUZGRkdHSEhISUlKSkpLS0xMTE1NTk5OT09QUFFRUVJSU1NUVFVVVlZXWFhZWVpaW1tcXF1eXl9fYGBhYWJiY2NkZGVlZmdnaGhpaWpqa2xsbW1ub29wcXJyc3R0dXZ3d3h5ent7fH1+f4CAgYKDhISFhoeIiImKi4yMjY6Pj5CRkpKTlJWVlpeYmJmampucnZ2en5+goaGio6OkpaWmp6eoqamqq6usra2urq+wsLGxsrKzs7S0tbW2tra3t7e4uLi4uLm5ubm5ubm5ubm4uLi4uLi3t7e3t7a2tra1tbW0tLS0s7Ozs7KysrGxsbCwsLCvr66urq2traysq6uqqqmpqKinp6alpaSko6KioaGgoJ+enp2dnJubmpqZmJiXl5aWlZSUk5KSkZCQj46NjYyLiomIiIeGhYSDgoGAf359fHt7enl4d3Z1dHNycXBwb25tbGxramlpaGdmZmVkZGNiYmFhYF9fXl5dXVxcW1paWllZWFhXV1dWVlVVVVRUVFNTU1JSUlFRUVFQUFBQUE9PT09PT09PT09PT09PT09PT09PT09PUFBQUFBRUVFRUlJSUlNTU1NUVFRVVVVVVlZWV1dXV1hYWFlZWVpaWltbW1xcXV1dXl5fX19gYGFhYmJjY2NkZGVlZmZnZ2doaGlpampqa2tsbG1tbm5ub29wcHFxcnJzdHR1dXZ2d3h4eXl6e3t8fX1+f3+AgIGCgoOEhIWGhoeHiImJioqLjIyNjY6Oj5CQkZGSkpOUlJWVlpaXl5iYmZmampubnJydnZ6en5+foKChoaKio6OjpKSlpaWmpqenp6ioqKipqampqaqqqqqqqqqqqqqqqqqqqqqqqqmpqampqKioqKinp6enpqampqalpaWlpKSkpKOjo6OjoqKioaGhoaCgoJ+fn56enp2dnJycm5uampqZmZiYl5eXlpaVlZSUlJOTkpKSkZGQkI+Pj46OjY2MjIuLioqJiYiIh4aGhYWEg4OCgYGAf39+fX18e3t6eXl4d3d2dXV0dHNycnFxcHBvb25ubW1sbGtramppaWloaGdnZ2ZmZWVlZGRkY2NjYmJiYWFhYWBgYGBfX19fXl5eXl5dXV1dXV1cXFxcXFxcXFxcXFxcXFxcXFxcXFxcXFxdXV1dXV1eXl5eXl5fX19fX2BgYGBgYWFhYWFiYmJiYmNjY2NjZGRkZWVlZWZmZmZnZ2doaGhpaWlpampqa2trbGxsbW1tbm5ub29vb3BwcHFxcXJycnNzdHR0dXV1dnZ3d3d4eHl5enp7e3x8fX19fn5/f4CAgYGCgoODhISFhYaGhoeHiIiJiYqKiouLjIyNjY2Ojo+Pj5CQkZGRkpKSk5OUlJSVlZWWlpeXl5iYmJmZmZqampubm5ucnJydnZ2dnp6enp6en5+fn5+fn5+fn5+fn5+fn5+fn5+fnp6enp6enp2dnZ2dnZycnJycnJubm5ubm5qampqampmZmZmZmJiYmJeXl5eWlpaWlZWVlJSUk5OTkpKSkpGRkZCQkI+Pj46Ojo2NjYyMjIyLi4uKioqJiYiIiIeHhoaGhYWEhIODgoKBgYCAf39+fn19fHx7e3p6eXl5eHh3d3Z2dXV0dHRzc3NycnFxcXBwcG9vb25ubm1tbWxsbGxra2trampqamlpaWloaGhoaGdnZ2dnZ2ZmZmZmZmVlZWVlZWVlZWVkZGRkZGRkZGRkZGRkZWVlZWVlZWVlZWVmZmZmZmZmZ2dnZ2dnZ2hoaGhoaGhpaWlpaWlqampqampra2tra2xsbGxtbW1tbW5ubm5vb29vcHBwcHFxcXFycnJyc3Nzc3R0dHR1dXV2dnZ2d3d3eHh4eHl5eXp6ent7fHx8fX19fn5+f3+AgICBgYGCgoODg4SEhIWFhYaGhoeHh4iIiImJiYqKiouLi4yMjIyNjY2Ojo6Oj4+PkJCQkJGRkZGSkpKSk5OTk5SUlJSUlZWVlZWWlpaWlpaWl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eWlpaWlpaWlZWVlZWVlZSUlJSUlJOTk5OTk5OSkpKSkpKRkZGRkZGQkJCQkI+Pj4+Ojo6Ojo2NjY2MjIyMi4uLi4qKioqJiYmJiYiIiIiHh4eHh4aGhoaFhYWFhISEhIODg4KCgoGBgYCAgH9/f35+fn19fXx8fHt7e3p6enl5eXl4eHh3d3d3dnZ2dnV1dXV0dHR0c3Nzc3NycnJycnFxcXFxcXBwcHBwcG9vb29vb29ubm5ubm5ubm5tbW1tbW1tbW1tbW1tbW1sbGxsbGxsbGxtbW1tbW1tbW1tbW1tbW1tbm5ubm5ubm5ubm9vb29vb29vb29wcHBwcHBwcHFxcXFxcXFycnJycnJzc3Nzc3N0dHR0dHR1dXV1dXV2dnZ2dnd3d3d3d3h4eHh4eXl5eXl6enp6ent7e3t8fHx8fX19fX5+fn5/f39/gICAgIGBgYGCgoKCg4ODg4SEhISEhYWFhYaGhoaGh4eHh4eIiIiIiImJiYmJioqKioqKi4uLi4uLjIyMjIyMjY2NjY2Njo6Ojo6Ojo6Oj4+Pj4+Pj4+Pj4+Pj4+Pj4+Pj4+Pj4+Pj4+Pj4+Pjo6Ojo6Ojo6Ojo2NjY2NjY2NjY2NjIyMjIyMjIyMjIyLi4uLi4uLi4uKioqKioqKiYmJiYmJiYiIiIiIiIiIiIeHh4eHh4eGhoaGhoaGhoWFhYWFhYWEhISEhIODg4ODgoKCgoKBgYGBgICAgH9/f39+fn5+fn19fX18fHx8e3t7e3t6enp6enp5eXl5eXh4eHh4eHd3d3d3d3Z2dnZ2dnZ1dXV1dXV1dXR0dHR0dHR0dHNzc3Nzc3Nzc3NycnJycnJycnJycnJycnJycnJycnJycnJycnJycnJycnJycnJycnJycnJycnJyc3Nzc3Nzc3Nzc3Nzc3Nzc3R0dHR0dHR0dHR0dHV1dXV1dXV1dXZ2dnZ2dnZ2d3d3d3d3d3d4eHh4eHh4eHl5eXl5eXl6enp6enp6e3t7e3t8fHx8fHx9fX19fX5+fn5+f39/f3+AgICAgIGBgYGBgYKCgoKCg4ODg4ODhISEhISEhYWFhYWFhYaGhoaGhoeHh4eHh4eIiIiIiIiIiImJiYmJiYmJioqKioqKioqKiouLi4uLi4uLi4uLi4uLi4uLi4uLi4uLi4uLi4uLi4qKioqKioqKioqKioqKioqKiYmJiYmJiYmJiYmJiYmJiYmIiIiIiIiIiIiIiIiHh4eHh4eHh4eHhoaGhoaGhoaGhoWFhYWFhYWFhYWFhISEhISEhISEg4ODg4ODg4KCgoKCgoGBgYGBgYCAgICAf39/f39/fn5+fn5+fX19fX19fHx8fHx8fHt7e3t7e3t6enp6enp6enl5eXl5eXl5eXh4eHh4eHh4eHd3d3d3d3d3d3d3d3Z2dnZ2dnZ2dnZ2dnZ2dnZ2dnZ1dXV1dXV1dXV1dXV1dXZ2dnZ2dnZ2dnZ2dnZ2dnZ2dnZ2dnZ2dnZ2dnZ3d3d3d3d3d3d3d3d3d3d3d3h4eHh4eHh4eHh4eHh5eXl5eXl5eXl5eXl6enp6enp6enp6enp7e3t7e3t7e3t7fHx8fHx8fHx9fX19fX19fX5+fn5+fn5+f39/f39/f3+AgICAgICAgIGBgYGBgYGBgYKCgoKCgoKCgoODg4ODg4ODg4OEhISEhISEhISEhIWFhYWFhYWFhYWFhYaGhoaGhoaGhoaGhoaGhoaGhoaGhoaHh4aGhoaGhoaGhoaGhoaGhoaGhoaGhoaGhoaGhoaGhoaFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhISEhISEhISEhISEhISEhIODg4ODg4ODg4ODg4ODg4ODg4KCgoKCgoKCgoKCgoKCgYGBgYGBgYGBgYGAgICAgICAgIB/f39/f39/f35+fn5+fn5+fn59fX19fX19fX19fX18fHx8fHx8fHx8fHx8e3t7e3t7e3t7e3t7e3t7e3t6enp6enp6enp6enp6enp6enp6enp6enp6enl5eXl5eXl5eXl5eXl5enp6enp6enp6enp6enp6enp6enp6enp6enp6enp6enp6enp6ent7e3t7e3t7e3t7e3t7e3t7e3t7e3x8fHx8fHx8fHx8fHx8fHx8fHx9fX19fX19fX19fX19fX19fX1+fn5+fn5+fn5+fn5+f39/f39/f39/f39/f4CAgICAgICAgICAgICAgYGBgYGBgYGBgYGBgYGBgoKCgoKCgoKCgoKCgoKCgoKCgoKDg4ODg4ODg4ODg4ODg4ODg4ODg4ODg4ODg4OEhISEhISEhISEhISEhIODg4ODg4ODg4ODg4ODg4ODg4ODg4ODg4ODg4ODgoKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCgoGBgYGBgYGBgYGBgYGBgYGBgYGBgYGBgICAgICAgICAgICAgICAgICAgICAgICAf39/f39/f39/f39/f39/f35+fn5+fn5+fn5+fn5+fX19fX19fX19fX19fX19fX19fXx8fHx8fHx8fHx8fHx8fHx8fHx8fHx8fHx8fHx8fHx8fHx8fHt7e3t7e3t7e3t7e3t7e3t7e3t7e3t7e3t7e3t7e3t8fHx8fHx8fHx8fHx8fHx8fHx8fHx8fHx8fHx8fHx8fX19fX19fX19fX19fX19fX19fX19fX19fX19fX5+fn5+fn5+fn5+fn5+fn5+fn5+fn5+fn5+fn9/f39/f39/f39/f39/f39/f39/f39/f3+AgICAgICAgICAgICAgICAgICAgICAgIGBgYGBgYGBgYGBgYGBgYGBgYGBgYGBgYGBgYGBgYGBgYGBgYKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCgoGBgYGBgYGBgYGBgYGBgYGBgYGBgYGBgYGBgYCAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgH9/f39/f39/f39/f39/f39/f39/f39/f39/f39/f39/f39/f39/f39/f39+fn5+fn5+fn5+fn5+fn5+fn5+fn5+fn5+fn5+fn59fX19fX19fX19fX19fX19fX19fX19fX19fX19fX19fX19fX19fX19fX19fX19fX19fX19fX19fX19fX19fX19fX19fX19fX19fX19fX19fX19fn5+fn5+fn5+fn5+fn5+fn5+fn5+fn5+fn5+fn5+fn5+fn5+fn5+fn5+f39/f39/f39/f39/f39/f39/f39/f39/f39/f39/f39/f39/f39/f39/f39/f39/f39/f39/f39/f39/f39/gICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAfwA=", "kick_len": 5744, "hat": "f4B/fn18fHt8foGEhoaGiYyLiIuPjYR5bmlra2pwcmppbWBbboGRn6qomp2hm6Cqsbi4sZpwTkBFVFRPS0VCQ0AtLFWWurO2zdTHxc/OxtHSu6N0Pis7UEYxPUA1PD08VIOnyNXEvs3i7fPVt8C4soREOyocMkYpABs/JhAwT2KJs8fGydDHy9LMz8rArot6dls9R1lKPU1PPTxZeHiEp7iqs9vGoq63wriFgJl+XWVDEjJCGRdQRTZkW3GQfH2bvsbAxsrAu72ypZCUqotYW3FhWVRSaF9QZnl1doibnqOmnpalqIWIgWdwcmtVPFJrTj9cWlp5hWZprquSrLOyn6PHqYirt5GIj35yamd1dGliUmRjYX53YXqhdWGAkJGFhoKAhX11fHp7em1rcnBnbHh4a4aPb4ubiJejl5/AqHudvKBaeNCDNmKDY2VqQFiFbFdxeWVokopce62Fep57hpdxdHd5enF6e3N2h39edZyTjYZust94ZaWij4F6e3t4kptZS3uJXmCCbX1jZJxuXJChdVZ3moNxhIN1h4p8doiaiZVpWJ2Sa3uSfYeWe4WaeGCKlXd4iIyFcHacjGN5nnNQkYxZeJKAZWyOhm98jYZ7e4SMeneZlHp4f4uBc3t9iYx4eIqGa32PdnuKfIGig2F7h4WAhYJtc4qDeIKDgHt8hYhzdJKMfnJ4kYV3f3x+jIp4coSMfHuEhoF3f4V6eIOAcnyKf2+Ai3N0k4ZrhJB/e4qCgo96gox8eIGCen5+e3yBgXZ7ioV5e4iFgoN5g4J8hn95foJ4d4B7e359fYGAfIR9eoiCgISChYR/gYiGfnp/g35/gH19f4J6gIt+eH+BgoWAd32Bfn6CfXqAfXqAgX2BgXyBf3+Ae32CgYCAgYGAgYSDfoKDfoODf3+BgIGBfX+Bf35/fn6BgH18foF+fYB/f4B/f4CAf3+AgH1/gH9/gH9+goB/gIGAgIF/gICAg4B+gIKAf4CAgICAf35/gH5/f35/f35/f39/f39/f3+Af39/gICAf3+AgH+AgH+AgICAf4CAgICAgICAgICAgICAgICAgIB/f39/f39/f39/f39/f39/f4CAgIB/gAA=", "hat_len": 832, "snare": "f4F9gnyDeYZyst60uvSxZ24YCiE7d3iZZVOPZHaRoZK2qpaur5x3SEpFUIh2faeFanBva4SajoZ0i4xuVWOYpZiGY2x1Zn1wfoFsZ3GOpq62qo2PhndqcWtgdGJbZHJ3bnR3ho+qrqKNjI93fXNzdHJvaW9rdIGEf4WLkIZ5fYKDfH2FiYqSkIeIgXt2dHNvZ2ptcHZ/ho2Kj5CGgoSDgYJ8d3aAfn+Ef35+fnp1eH1+goODhHx7fHx+fn5/gX1/gIODfn1/fnx/goWEhYaDf359f3x7e3h3eXx/gYKCgoCAf4GBhIWJiYqGg398eHZzc3N1dXd3enx+goaKi4uIhYSCfX56d436kj9BCRIyTX+XhLHg+PHbzrGMi6GNUmBeGRElWkwoSG12o9GmzMesjnKXjWtXSXSaoJ6KgHlONGGEnJKhpI9xdH5cZGNhYXGNpLjFwqyfdnVuVlRMYk9WVlx2j561s6OplYuRdGhcSVVtgop2e4V0fH2Tk4yNjXyIkoWMdWhsd3h6h4iBd3xybXSEjpCIeoiIf3VsdX97hYh+goqHiYeEgXx3c357eXl9fnt4dnl9foOBhI2PjYmKiX57enVvcnd1dnd3eHyEi4mFg4iJhH59fn57e3p6foOGhIWEgHx6ent7fHt9f4F+foB/f4B/fX18fXx+fX6BhIiKjIuIhIB/fHt6eHZ1dnd3eHh6fYCBg4KFdyddv65+W6LOvMl1eGtkPkJyc36EqVJrdYaMhXmBpolQe4SvvaexeD89iZu1kFU5ZXN5YV+QfnB5haCSemZpgn94qKWTiH6ahoZ2cnOKX2aDdG1jgpaRfYSMjIZxkaSTiG1hVF1piZaipJGDf3lsaXt8c3lvdGxqc36IiY6IiZGTj5mZiIKCbWxpZGVjaG99goePmI2SlZCAhXx4cnh4dnJzdn9+g4CAgIOBhYSIh4l+dnyCgHmnUkRKfUFRZn2Prtzdys/opYlLXVJJMEiFblmAZEmPtLOvjWZEa6COdFSLj4WYbn12bpWZYn92X4aPp7izj5ObUnpgRE42SW9ofpaeqKHVx6d8iniPkYRqc1lcYDtDRGRZbJXJ0s2kcmWRkoOGQk1vqJeGgHt9aHh/YWOqfYGgkIuMcYdjVlNCcYCOepagw6mLVW51eouCtqGahGNojJSMXmNGU113e3aYcltqo8uwkZKMkJx/XU1hkHVnU1Jwgnx6oJGJw5V7dmFpWoWRo6yMaG+BgGted5KUmpGOn5afhnppcVtVdX96cX9rV09hoq6lm5B3g21fdn58YG+Kjn95nsGYjXxTTnKDf5OYdHBhZGZbcYebo7Tax7Kmk4ZzTVdlV1M+YmFaWGB3jp2chXyquauyjZeUk4VtYE1WZF9KVnuHjqeQiZeLjnp9eXVodIN2h6SdjIBzcV9rZHd7h5OUfZCdqJF9dGldd5ecoHpzcHJwY19qaXqKf2NkhZePlomPmYmEmqCXeXljX1tqhHp3aG12goWlpJR5iI1yeW9vdXiBbXWBfIKgpaSRfX11f19ZZ2l3eXqDgYJ3foqIjqOfk5WUhG97ZWRdU2FtfIF5hY+YmYB4gYd9ioaKj3ltZHN9bG92h4OFm5yfmYp2cIN9d3NueoqJkpOLgXl3b2ReXnaBf3mBhoF5gJOboZaPiIF6eXNqcHdvZmdra3d1eYKSmaSmtrKYh3xzZnVyZl5iZ2BibXmEmJGQlYaAhHp9gH+CfpOMc292dXuFiIB4h4Z6eXOCg4yGdHd4dnV1ho2EjH51doWVmpKPgHR0cXB5foKFfHl2eHeFe2xuf4KJgXZ9jI2Ri4+MgW5mfXZ4bW94eH+KlJyempGUhIF5enVsZV9iaXeElJydm5CBd3JoYGRfaHF+d3yUkomRf3h3e4B3gn12fYuWlYmOgnuCf3p0eW92g3NtbnCBgX6Ah5GUk5iXkIuAfnl6cnJ3aGh7cHB3foN+goqLkZqbnI1+e3ttb2loZWxxdX2CiZGVnpybm4qEdHVydG9sa2p1eoGHi4iEhXh5d3F2eoV/e395fn19i4R9foF7d32CiIeEhIiHio2IhYaKiYN7gYB2c2xoZWtwbGxsc3uIjY+KjpGIhYmHg4SCfnl3e4F6cnF6gH54dnd+fIaLjZKIgYaGfoB/g4aKiomAeHdwbW5wcnZ+fHqDgXx+hIyMhYKBf318fYWFhH53enl2c3Z5foCFi4yMgX+CgHp2dnp+e318e35+gYSLjouHg4B8e3p6enqBg4aLi4mDfnl2eHhybWttdHd5eXuDh4mMj5GNiIeFhX54d3t5eHp9gX9/hIaIiIeJhIB6eHFyc3p9fICBfXd9e3t7g4F+f358fYCAg4OBe3p6enqBgH57fHl5fYKIiomHiIeAfX98fn5+eXp9fn5+f4KBgoJ+foGAent6e3l3e4SFhYGAe36BgYB8gX9+goOCg4OBfHt5fHd5eXh6foSHi4qIioiGgHx9eXt7fn+ChYeDe3h4c3N3eHN3eHp9fX6ChYmKh4eIi4yLi4uJhH99d3NzcG1wc3Z4fHt+gYGCfoODf4CFh4iIiIOAe318e3t8fHh6e3+AgYCCgoOHjIiEgYB8d3Z1cnV7fYGBhISFgn1/fHx9fHx6foCBg4WEhIF9f4B+e3d3ent8e3d3eX6Ag4eHhYWCfoB9fXx6fH+Eh4iIiIWCgHt6end4eHx7eHp9foCCg4eIhYSBfHx6foGBgYSAe3t6enh6fX1/goWEhISDgH18enl8fX18fXx7fICBf39/gYOFg4ODgYB/e3p7e3p8fnx6fH+AgYODg4SGhH9+f317eXp9foCChoiIiIaFgoF/enZ0dXV2eHl7fICBgYGDhoaEhIWCf399enl7fH19gIF/fn5/gYKCgX99fX1/f3x5ent6eXyAgYKDhIOFhYJ/fHx7e3t7e32BgYKEhIOEg4OCgH9/gH98enp7enp6eXp7e3p8f35+gIB/gICBgYSGhoWEg4OCgH17fH17eXl5e32Ag4aIiYeFgn9+fn17eXh3dnh6fH+Bg4WGh4aEhIJ+fHl4d3p9fX18fn9+f4CDhoiJh4OAfnx7e3t6enx/gYKCgoF/fXp6eXd3d3h6fH+ChYiIiImFgoF/fXt6e31+gIB/fn19f4GCgX9/fHx7e3t7ent9f4GCgoODg4OBf319fX1+f399fX5/f3+AgYGAgH5+f35+fn5+fn5/gH5+f39/gYGCgYKBgYKCgYGAfXx6enp7fHx8e3x+f3+AgIGDhIOEhIOBfn18e3t7fH18fXx9fn5+gIGCg4SDgoOBf35+fnx8fn5+fn5+fn59f35/gIGCg4SGhoaEg4F+e3h3dnZ3eXl6fH1+f4GCgYGCgoCAf39+fn5/gYODg4KCg4ODhIWFhIKAfn17enl4dnV2dnh5fH5/gYOEhIWFhIF/fXx8e3t6ent8gIGCg4ODgoKCgoKDgoKAf318e3t5eHh5e3x9foCChIOCgYGCgoGAfXx8e3t7fH59fX5/gIGDhYWFhYSEgoB/fnt5eHh6e3t8foCAgYKCgYKCgoODgH18e3t8fH59fX19f4CDhYeHiIiHhYOAfHl3d3d4eXp6e31+f4CBg4OBf317enp7e3t7e31/gIGBgoGAf39+f39/f35+f39+fn5+gIGCg4SFhYaFhIJ/fnx7enp6enp6e36AgYKDg4SDgoOCgYB/fn18e3t6ent9fn+AgICAgYKDg4KAf319fX5/gIB/fn5+fn5+fXx8fX19fXx9fn5/gICAgIGCgoODg4OEg4KBgH9+fX5+f4GDhYaHhoWCf3x5dnV0dHR0dXZ4en2AgoOEhYWFhYSDgYB/fX19e3p5ent8fX1+f4B/f39/gIGCg4SFh4eIhoSCfnt5eHd2dnZ3eXt+gIGCg4SFhoaFhIKBf358e3p6e3t8fH19fn5/f4CCg4SDgoGAgYGAgH9+fX19fn+AgYKCg4ODgoF/fn59e3l4eHh6e3x8fX19fX1+f4CChIWFhYSDgH59fHt7fHx8e3x9f4CCg4SDg4KAf35+fn5+fn+BgoOEhYWDgX99e3p4eHd2d3l7fX+BhISFhYWFhYSCgoGBgIGAf318enl3d3d3eHl6fH1/gYKEhYaEg4F/f359fX5+fn5+f3+AgYGBgoGAf35+foCAgIB/fnx8fH19fHx8fHx8fX6AgYKEhYWEgoB+fXx8fX59fXx8fX5/f4CBgoKCgoGAf359fX19fn18fHx9fn+AgIKDg4KBgH99fHx8fH19f4CBgoKDgoGBgX99e3t8fHx8fHx9f4CAgICBgYKDg4OCgYB/fn19fH19fX5/gYOEhIKBf317eXh4eXp7fH1+f4GDhIWFhoWEgoF/fXx8e3t7e3x8fX1+fn5+fn5+f3+BgoODgoGBgH9+fX19fn9/gIB/f39/fn19fX5+f3+BgoODg4ODgoGAf318e3p6e3t7e3t7fHx8fX+AgoOEhISDg4KBgYB+fXx8e3x9fX5+fn5+fn9+f3+AgoOEhIOBgH9+fXx8fHx9fn9/f39+fn19fX1+f35/f39+f3+BgoODgoGAgH9+fn5/f39/gICAgIGBgIB/fnx7enp6ent7fX5/gIGCg4OEhISEhISDgX98e3p4eHh4eXp8fn+AgYOEhYaGhYSDgX99fXx8fX19fX19fX5/f39/f39+fX1+fn5+fn5+fn5/f4CBgYGBgIB/f35+fX18fHt7fH1+f4CAgICAgH9/f4CBgoODg4KBf318e3p6e3x8fX1+f4CBgYGBgYCAf39/f3+Af39/fn5+fn9/f39/f39/f39/f35+fn1+fn5+fn5+f3+AgIGBgYGAgICAf35+fX19fXx8fH1+fn5/f4CAgYKCgoKBgIB/f39/fn19fXx8fHx9fn5+fn+AgYKCgoKCg4OCgYB/fXx8e3t7e3x9fn9/gICAgH9/f39/f39/f35+fn5+f4CAgH9/f39/f39/f39/fn5+fn5+fn5+fn5/gIGCgoODg4ODg4GAfnx7e3p6enp6e31/gIGCg4ODgoGAf39+fXx8fHx9fX5+f3+AgoODg4OBgH99fHx8fH1+f39/f35+fn5+fn9/f35/fn5+fn5/gICBgoKDgoGAf39/f39/f35+fn5+fn5+fn5+fn5/f4CAgICAf39+fn5+fn5+fX19fX1+fn5/f4CAgICAgIGBgYCAgICBgYKCgYGAf359fXx7e3p6e3t9fn+AgYKDg4ODg4KBgH9+fn19fX19fX1+fn9/gICAgYGBgYB/fn19fHx8fH19fn9/f39+fn5+fX1+fn+AgIGBgYB/f39/f39/fn5+fn9/f4CBgYGCgoKCgYB/fn18fHx8fH19fX19fn9/f4CAgYGBgYGAgICAgH9+fn1+fX19fX19fX1+fn+AgoKDg4KCgYB/fn18fHt7e3x8fX1+f3+AgIGCgoKCgYCAf39+fn19fX19fX5/gICBgYGBgIB/f35+fn19fX19fX5+fn+AgIGCgoGBgYCAf35+fX19fX1+fn9/f39/gICAf39/f39/f39+fn5+fn9/gICAgICAf4CAgYGBgIB/fn5+fn5/f4CAgH9+fn19fX1+fn5+f39/f39/f3+AgH9/f35+fX19fn5+f39/f3+AgIB/f39/f39+fn9/f3+AgIGBgYCAgH9/f39+fn59fX1+fn5+f39/gIGCgoKBgIB/fn59fX19fX5+f3+AgIGBgYCAf35+fn19fn5+fn9/gICAgIB/f35+fn5+f39/f39/f39/f39/gICAgYGBgYCAf359fHx8fHx9fX5+fn+AgICAgICAgH9/fn5+f39/gICAgICBgYCAf35+fX19fH19fX5+f3+AgIGBgYCAf39/f39/f3+AgICAgIB/fn19fX19fX19fn5/gICAgICAgIB/f4CAgIB/f39+fn5+fn5/f39/f39+fn5/f4CAgICAf39/fn5+fn5+fn5+fn5+f39/f3+Af3+AgICAgICAgIB/f39/f34A", "snare_len": 4498, "bass": "f4mSmZqco6qvs7e9wcHGyszO0tPV19rb3N7g4eLh4eHh4N3b2dfUz83KxcK+ubawqKOel5KOhXx3c25nYFlTUU1HQz88ODQxLywpJyYkIiEfICEiJCUnKSwtLzE1OTs9QENGSk5SVlpeYWdtb3N6gISIj5SXnKGmqa+ztrq+wcXIyszO0dPV1tjb3d/f4OHi4uLg3tza19TSz8vIw765tLGro52YkYiCfXdwaWRgW1dRS0dCPjw5NTIxLywqKCclJCMiIyQlJykrLC4xMjQ3OTw/QkRGSk5QU1dcYGNmanB2en2Ah4+Rk5qgpKessre6vMHEx8rMztHT1dfZ3N3e4OLi4+Lg3tza19TSz8vIxMC7trKup5+cmJKKhH96c2xoY15bV1NOSUZDPzs6ODUyMC8tKyopJyUlJicpKysuMDI0Njg6PT9BQ0dLTVJWWl9iZWhucnd9gYaKj5WanqKmrLK2uLu/xMfJys3R09XW2Nrc3d7f4OLj4uHf3drY1dPQzcnGxMG9t7Svp6GdmpONioJ7dnFraWVeV1NQTEhFQT06ODU0MS4uLCopKCcoKissLjEzNDc4Oj1AQ0ZITFBSVFhdYWVmaW91eXyBhomOkpabn6KnrLC0t7y/wMPGyMrNz9HT1NbY2trc3uDg4eDf3dvY1dTRzsvHw8C+ubCrp6KdlpGMhn94dHFsZGBdWVNNSklGQT08Ojc1MzEwLiwrKykpKywuMDEyNDY4Ojw+QEJGSElLT1NWWF1hZWdpbnN1en+BhouPlJedo6WorbG1t7rAxMbIys3Q0tPV19na293e3+Dg3tza19XT0M7Lx8TCv7mzsaymoJyXko6Ign97dXFsZ2NeWldUT0tKR0NAPzs5NzY0MjAvLi0rLC4vMTIzNTY4PD4/QURGSUxQUlVZXF9iZmtvc3Z7gIOHjJGVmJuhpamssLS3ub7CxcXIy83O0NLU1dfZ2tvc3d7f3tza2NXU0s/NysfFwb25tbGrp6OemZONh4J+enVvamViXVhUUU1KRUNBPj06NzU0MjAvLy4tLjAyMzQ1Nzo7PUFDREVJTE1QU1dZXGFjZmptb3N4e36AhoyOkJSYnJ+kqautsrW5vL7BxMXJy8zO0NLT1dfY2drb3N3b2djV0tDPzMjFw7+8uLOvqqWgmpaSjYeDgXt1cGxnY2FdWFRRUExIRUNBPz48OTc1NTMyMTAvLzEzNDU3ODo7PT9BREZISUtPU1VWWV5hY2Zrbm90eX2BhIeNkpSYnaKjpqyvs7e6vb/CxcbJy83P0NLU1dbX2drb29va2NbU0c/NzMrHxMG+u7ezr6uoo56bl5CKhoN/eXVybGllYVxZVlBOTUlGQ0FAPTo4NzY1MzEwMTI0NjY4OTs+QEFDRUdKTE9RVFdZXGBkZmptb3Bzen6AhImMjpCVmpyfoqaqrK+ztri7vsDCxMbJy8zNztHS09TV1tjZ2djW1NLQz83KxsTBvrq3s6+qpqGbl5OOioaBfXhyb2tnY2BdWlZQTk1KSEVDQT88Ozo4NzU0MzMyMzU2Nzg6PT0+QENERUdKTU9QUlRYWl1gZGZpbW9ydXl8gISIjI+RlJmdoaSmqq2ws7i8vr/CxcfIyszNz9DR09XV1tbY19XT0tHOzMrIxsPAvrq2srCsqKOgnZiUko2Hg396d3Vxa2dmYl5aV1RST0tIR0ZDQT89Ozk4NjU1NDQ1Nzk6PD0+QUNERkhLTVBSU1VZW19jY2ZqbXB0dnl+gYSHio2PkpabnqClqKusr7K0t7q9v8HCxMXHycvLzc7P0dPT1NbW1NLRz87LysfEwb+9urSwrqumop6ZlZGLhoN/e3ZzbmpoZWFdWldTUE9MSUdGQ0E/Pjw7Ojk3NjU1Njc4OTs9Pj9BQkRGSElLTU9SVFZZW1xeYWVnam1wc3V4fH+ChYmOkZOUmJ6goqWqrK+ztri6vb/Aw8bHyMnLzc7P0NHS09TT0tHOzMrIx8XDv7y6uLWyrqmmo56bmZSRjomEgoB8d3NwbGlkYV9cWVZTUE5NSkhFQ0NAPj08Ojg3Nzc4OTo7PT9AQkRFR0lLTU9SVFVYW15gYWVoa25vc3d5fH+Ch4mLjpKVlpicn6KlqKusrrK1uLm7vb/CwsPFxsjJyszNzs/P0dLRz87MysjHxMHAvru3tLGtqaWhnZuYk42IhYOAe3d0cGxoZmJfXFlXVVFOTEpJR0VDQkFAPjw7Ojk4ODk6Oz0+P0BBQ0VGSElLTU9RU1VXWVteX2FkaGtsbnF0d3t/goSFh4yPkpaYm52ipaeprK+ztbe5vL2/wsPExcfJysrMzc7Pz9DPzcvKycbEwsG+u7m4tbGuq6iloZ6bl5SRjouFgoF+eXRwbWpoZWNgXFhXVVJPTEtKSERDQkA/Pj07Ojk5Ozw9PkBCQ0RGSEtMTE5RVFVWWV1fYGJlZ2ptb3J0eHx8fYCFiIqNkJKTl5qbnqOlpqerra6xtLa4ur2+v8DBw8TFxsjJysvMzM3Ny8nHxsXDwL27ubazsK6rpqKfnJmVkY6LhoF/fHl2cW5samZiX15bWFZTUU9OTEpIRkVEQkFAPz08PDs7PDw+P0BBQkRFR0hKS01PUVNVVldaXmBhYmVoam5wcnN3en1/gYWJjI6Qk5aZnJ2fpKepq66wsbO4ubi7vr/AwsLExcbHycrKy8zLysnHxcTDwb68u7i2tLGwrKilo6CdmZWRj4yHhoSAfHh1cm9raGdjX11aV1VTUU9NSklHRURDQUA/Pj07PD0+P0BBQ0VGR0lLTE5PUlNUVVhbXV9gYmRnaWpscHNzdXl8foCChYeKjI6RlJeYmZyhoqOmqaqsrrCytbe5u7y9vr/Bw8TFxsfHyMnJyMbEw8G/vbu5t7Syr6yppqWhnZqXlZGOjIiDgoB9eXVycW9saGRjYV5bWlhWVFJQTkxLSkhGRURDQkA/Pj4+Pj9AQUNERUdISUtNTlBRU1VXWVtdX2FiZWhrbW9xdHd5fH6Ag4aIioyPkZSXmZueoKOlpqirq62ws7S1t7m7vLy9vsDCw8PDxcXHx8fGxMPCwL69u7m3tLGvrauopaKgnJiWk5CMiIWDgHx4dXNxbGlnZWNfXFpYV1RSUU9NS0pIRkZFQ0JBQD8/P0BBQkNERUZHSUpLTU5QUVJUVlhZWl1fYGFjZWhqbG5xcnR4eXp8gIKEh4qMj5GSlJebnZ6hpKWnqautsLGztbe5uru8vr/AwcLDw8TFxcTDwsC+vby6uLazsbCtqqinpKGem5mXlJKQjYqHg4F+e3h1c3Fva2dmZGJfXFpZVlVSUE9OTEpJSEZEQ0JBQEBAQkJDREZHSEpLTE1PUVJVV1hZXF1dYGNkZWdqbG5vc3Z2eHp9f4CDhoeIio2Rk5SXmZqbnqChoqWoqaqsrrCxs7W2t7m6u7y+vr/AwcLDw8LBwL68uri3trOwrqyqp6Shnpybl5SRkI2IhYSCfnx5dnNxb21qaGZkYV9dWllXVlVSUVBOTExLSUdHRkVEQ0JBQUJERUVGR0lLTE1NT1FSU1VXWVpcXl9iZGVnaWxucHJ0dXd6fX+Bg4aIi4yNj5KVl5ianZ+hoaOmqKqsrK6wsrO0tbe4ubq7u72+vr7AwcHBwL+9u7q5t7Wzsa+urKmnpKKfnZuXlJGPjYmIhYF+e3l2c3BubGpoZGJgXlxaWVdVU1FQTkxMS0pIR0ZFRURCQkNERUZHSElKS01OT1BSU1RUVllaW1xeYGFjZWZoamtucHFzdHd6e32AgoSGiIqMjpCRlJeYmp2goaGjpqipq62vr7Cytba3uLm6u7u9vr6/wL++vby6uLe1tLKwr62qqKakop+enZuYlZKQkIyIhoSCgH16eHZzcG5tamdlZGFfXltYWFdVU1FPTU1MS0lHR0ZFRENERUZHSEpLS0xOUFFSVFVWWFlaXF1fYGJkZmhqbGttcHFzdXd5en1/gIKEhYeJioyOkJKUlZeZmpyen6Klpqanqausrq+wsrS1tba3ubq6u7y9vb27uri3tbSysK6trKmmpKKgnpyal5WTkI2MiYaFg4B9enl3dnRxbm1qaWhmY2FfXlxbWVdXVVRSUE9PTUxLSkhHR0ZFRUZHR0hKS01NT1BRU1RVVlhaXF1dX2JjZGZoamxsb3Fyc3d5ent9f4CDhoeJioyNj5GUlZeYmpydnqCio6Slp6mqrKytrrCxsrO0tba3uLi5uru7urq5t7a0srGvraypp6akop6cm5iVkpCPjYqHhYOAfnx6d3VycW9ta2lnZGNiYF1dW1lYV1VTUlFQT09NTEtKSUlIR0ZHSEhKSktMTU5PUFFTVFVWVlhaW11fX2BiZGZnaGpsbnBwcnV3eXp8f4CBg4aIiouMjpKUk5SWmZucnqCio6OlpqepqqusrrCwsLK0tLW2tre4ubm5ubi3tbS0srCurauoqKekoqGenJqYlpSRj42LiYaDgoB9e3h2dHJwbWtpaGZkYmBfXVtZWVdVVFNSUU9OTk1LS0pJSUhHSEpLS0xNT1BQUVJUVFZXV1haW1xeX2BiYmRmaGhqbG1vcHFzdXZ4enx9f4CChYaHiYuNj5GRk5WXmpubnZ+ho6Skpaepqqusrq+vsLKzs7S1tra3uLi3tbSzsbCvrq2qqammpKOioJ6cmpeXlZKQj4yKiIeFg4F9e3p4dXNyb25samlnZWNhX15cWllYV1VTUlJRUE5NTExLSklJSktMTU1OUFFRUlRVVVdYWlpcXV5gYWFiZWZmaWtqa21vcXJ0dHV3ent8fX+Bg4OEhomLjIyPkJGUlZeYmZqcnZ6goqSkpaaoqqqsra2vsbGysrO0tLW2tbSzsrGwrauqqaimpKOhn56cm5iVlZSSj46MioiHhYOBf359end2dXNwbmxra2lmZWNiYV9eXFpZWFdWVFNSUVBPTk1MS0tKS0xNTk5QUVJSVFVWV1hZWltdX19hYmNkZmdpaWpsbm9wcXN1dnh6e3x9f4GCg4SFiImJi4yOkJKSk5SWmJmam52en6ChoqWmpqeoqaqrrK6vsLCxsbKztLSzsbCvrayrqaempaShn56cmpmXlZSSkI+NiomHhYOBgX99enl3dnVycXBubGppaGdlY2JhYF5dW1pZWFdWVVRTUVFQT05NTUxMTE1PUFBRUlNUVVZXWFlaW11eX2BhYmRlZ2hpa2xub29xc3V3eHl5e3x+gIGCg4WGiIqKi4yOkJKTk5SXmJiZm5udnZ+goaOjpKWmp6ioqqusra2usLCwsbKysa+urayqqailpKSioJ6cm5mXlpSRkJCOi4iHhoSCgH99fHp4dnR0cnBubWxraWdnZmRiYWBfXVxcWllYV1ZVVVNTUlFQT09OTU5PT1BRUlJTVFVWV1hZWltcXV9gYWJkZWVmZ2lrbW5ucHJzdHV2eHp7fX6AgYGDhYaHiYqLjI6PkJCTlZaWl5mampydnp6goaKio6SmpqeoqKmqq6ysra6vr7GxsK6trKupqKalpKKgn52bmpiWlZORkI+Ni4mHhoWDgH59fHp3dnZ0cnBvbmxqamlmZWVjYmFgXl1dXFpZWFdXVlZUU1NSUlFQT05PUFFRUlNUVFVWV1lZWltbXV5fYGFiZGVlZ2lqa2xub3Bxc3R0dnh5enx9foCBg4OFhoiKiouMjo+QkZOUlJWXmZqampyenp6foqKio6SlpaanqampqqusrK2urq6urayqqainpaSjoqGgnZuamZiWk5GQkI6LiYiHhYSCgH58e3l4d3VzcnBvbm1raWhnZWVkYmFgX15eXVtaWlhYV1ZVVVRUU1JRUVBQUVJTU1RVVVZXWFlZW1xcXV5fYGJiZGVlZ2hpamttbm9xcXJ0dnd4eXt8fX6AgYKEhIWHiYqLjIyOkJGRkpSVlZeYmZmanJ6en6CgoaKjo6SlpqanqKipqaqrq6ytrayrqqmop6alo6Ggn52cm5mYlpWUkZCOjIuKiIeFg4KAfn18enh3dnVzcXBvbWxqaWloZmVjYmJhX15dXVxbWllZWFdWVlVVVFNSUlJSU1NUVVZWV1hZWVpbXFxeX19gYWJkZGVmZ2hqa2xsbnBxcXN0dXd4eXp8fX1+gIKDg4SGiYmJi4yNjo+QkZKTlZaXl5eZmpucnZ2en6CgoaKjpKSkpaanqKioqaqqq6urqamop6Wko6KhoJ6dnJuZl5aUkpKQj46MioiHhoSDgX9+fHt6eHd1dHNxcG9ubWtqaWdmZmVkY2FhYF5eXV1cWlpZWVhYV1ZWVlRUU1NUVVVWVldZWVlaW1xcXV5fYGFiY2RlZmdnaWpra2xub3BwcnN1dnd4eXt7fH1/gIKDhISFh4iJi4uMjY6PkZGRk5WWlpaXmJqampucnp6fn6GhoaKjo6Slpaamp6ipqampqainpqWkoqGgoJ6dnJqZl5aVk5KRkI6Mi4qIhoWEg4GAfn18e3l3dnV0cnJxb21tbGtpaGdmZmRjY2JhYF9eXV1cW1taWllZWFdWVlVVVVVWVldYWVlaW1tcXV5eX2BhYmNkZWZmZ2hpamttbm5vcHJyc3V2d3d5ent8fX6AgYKChIWFhoiJiouMjY2Oj5CSkpOUlJWXl5iZmpqbm5ydnp+en6GioqKio6WlpaWmp6iop6ampaSjoqGfnp2cm5qYl5aUk5KQj46NjIuJh4aFg4KBgH99fHt6eHZ1dHNycnBvbm1ra2ppaGdmZWRkY2JhYF9fXl5dXFxbWllZWVhXVlZWV1dYWVlaW1tdXV1eX2BhYWJjZGVmZmhpamprbW5ub3Byc3N1dnZ2d3l7e3x+f3+AgYKDhIWFh4iJioqLjI2Oj4+QkZKTlJSVlZeYmJmampucm52enp+foKChoqOjpKSlpqWmp6ako6KioJ+enZyampmYlpWUk5GRkI6NjIqJiIaGhYOCgYB+fXx7enh3dnZ1dHJxcHBvbWxsa2lpaGhmZWRkZGNhYWBfXl5dXVxbW1pZWVhYWFhYWVpbW1xcXV5fYGBhYmNjZGVmZmdoampqa2xub29wcXNzdHV2d3h4eXp7fX1+fn+AgYKDg4WGhoeJiYmKi4yNjpCPj5GSkpOTlJWWl5iZmZmanJycnZ2en6CgoKGio6OjpKWlpKOjoaCgnp2dnJuZmJiXlpSTkpGRj46Mi4uKiYiGhYSDgoCAf359e3p6eXh2dXR0c3FxcG9ubWxra2loaGdmZWRkY2JhYWBfX15eXFtbW1pZWVlZWltbXF1dXl9fYGBhYmNjZGVmZ2hoaWpra2xtbm5vcHFyc3N0dXV3eHh5ent8fH1+f3+AgYKChISFhoaIiImKi4uMjY6OjpCRkpOTk5WWlpeXmZmZmpucnJ2enp+goKChoqKjo6OjoqGgn5+enZubmpmYl5aVlZSSkZCQj46NjIuKiYiHhYWEhIOBgH99fXx8enh3d3d1dHNycXBvbm1sbGtqaWdnZmVlZGNiYWFgX19eXl1cXFtbWlpbW1tcXV5eX19gYWJiYmNkZWVmZ2doaWlqa2xsbW1vb3BxcXJzdHR1dXZ3eHl6enp8fH1+f4CAgYKDg4WGhoeIiYmKi4yNjo+QkJCRkpOUlJWWl5eYmJmam5ubnJ2dnp6fn6CgoKGioqKgn5+enp2cnJuamZiYl5WVlZSSkZCPjo6NjIuKiYiHhoWEg4KBgH9+fXx7enl4dnZ0dHNycW9vbm5sa2tqaGhnZ2VlZGNiYmJhYF9fX15dXV1cW1tcXV1dXl9fX2BhYWJiY2RkZWVmZmdoaGlpamprbG1tbm5vb3FycnN0dXZ2dnd4eXp7e3x9fn5/gYGCg4SEhYWHiImKi4qLjI6Ojo+RkZKSkpOUlZWWl5iYmJmZmpqbm5ydnZ2enp+fn5+goKGgn56enZybmpqZmJiXlZWUk5KRkZCPjYyMi4qJh4aGhYSCgYF/f358e3p5eHh2dXV0c3JxcW9vbm1sa2tqaWloZ2dmZWVkZGNiYmJhYGBgX19eXl5dXV1eXl9fYGFhYWFiY2NkZGVmZmdnaGlpamtsbGxtb29vcHFxcnN0dXV2d3h4eXt8e3x9fn5/gIGCgoOEhYWGh4eIiYqKi4uMjY6Oj4+QkZGSkpOTlJSVlpaWl5eYmJmZmZqam5ycnJ2dnZ6en5+enp2dnJuampmYl5aVlJOSkpGQj46NjIyKiYiIh4aFhIOCgYB/f358e3t6eXl4d3d1dHNzcnJxcG9vbm5tbGxramlpaGhnZ2ZmZWRkY2NiYmFhYGBfX19fX19gYGFhYmJjZGRkZWZmZ2doaWlqamtsbW1ub3BwcXFycnN0dHZ2d3h4eXp6ent8fX5+fn+AgoKBgoOEhYWFhoeIiIiJioqLi4yNjY6Pj5CQkZGSkpOTlJWVlZaXl5iYmZmampqbnJycnJ2enp2cnJuamZiYmJaWlZWTkpKRkZCPjo6MjIyKiYmIh4aGhYSDg4KAgIB/fn19fHt6eXl4d3Z1dXRzcnFxcHBvbm1tbGxramlpaGhnZmVlZWRjY2NiYWFhYGBgYGFhYWJiY2RkZGVmZmZnZ2hpaWpra2tsbG1tbm9vcHFxcnJzc3R0dXZ2d3h4eHl6e3t7fHx9fn+AgIGBgoODhISFhoaHiIiJioqLjIyMjY6PkJCQkZKSk5OUlZWVlpaWl5eYmJmampqam5ubnJydnJubm5qZmJiYl5aWlZSUk5KSkZCQj46NjYyLioqJiIeGhoWEhIOBgIB/fn18fHt6eXh4d3Z1dHRzcnFwb29vbm1tbGtramlpaWhoZ2dmZmVlZWRjY2NiYmJhYWFiYmJiY2RkZGVlZmZnZ2doaGlpamtrbGxsbW5ubm9wcHFycnNzdHR1dnd3eHh4ent7e3x9fn9/f4CBgYKDhISEhYaGh4iIiYmKi4uMjIyNjo6Oj5CQkJCRkpKTkpOUlJSVlZaWlpeXmJiYmZmZmpqampubm5qZmZiXlpaWlZSTk5KRkI+Pjo2Mi4uKiYmIh4aGhYSDg4KBgH9+fn59fHt6enl4eHh3dnV1dHNzcnJycXBvb29ubW1tbGtramppaWhoZ2dnZmZlZWRkZGNjY2JjY2NkZWVlZWZnZ2hoaWlqamtrbGxtbm5ub3BwcXJyc3N0dHV1dnZ3eHh4eXl6e3x8fH1+fn9/f4CAgYKCg4ODhIWFhoaGh4iJiImJiouLi4yNjY2Oj4+QkJCRkpKSk5OUlJWVlZaWl5eXmJiZmZmZmpqZmZiYl5aWlZWUk5OTkZGQkI+Pjo2MjIyLioqJiIiHhoaFhYSDg4KCgYB/f35+fXx7enp5eXh3d3Z1dHR0c3JxcXBvb25tbW1sa2tqamppaWhnZ2dmZmVlZWRkZGNjZGRlZWZmZ2dnaGhoaWpqamtra2xtbW1ubm5vb3BwcXFycnNzdHR0dXZ2dnd4eHh5ent7fHx9fX1+f3+AgYGCgoODhISFhoaHh4iIiImKi4uLjIyNjY6Oj4+PkJCRkZGSkpOTk5SUlJWVlZWWlpaXl5iYmJiYmJmYl5eXlpWVlJSTkpKRkZGQj46NjYyMi4qJiYiHhoaFhYSDgoKBgIB/f359fHx7enp5eXh3dnZ2dXR0dHNycnFxcXBwb29ubW1tbGxsa2tramppaWhoaGhnZ2ZmZmVlZWVlZmZmZ2hoaGlpaWpqa2trbG1tbW5vb29wcXFxcnNzc3R1dXV2d3h4eHl5eXp7e3x8fH1+fn9/f4CAgYGBgoODhISEhYWFhoaHiIiIiYmJiYqKi4uMjI2NjY6Pj4+PkJCRkZGSk5OTk5SUlZWVlpaWl5eXl5iXl5aWlZSUlJOSkpKRkJCPj46NjYyMjIuKiomIiIeHhoaFhIWEg4OCgYGAgH9/fn19fHx8e3l5eXh3d3d2dXV0dHNzcnFxcXBvb25ubW1sbGtra2ppaWloaGhoZ2dnZ2ZmZmdnaGhoaWlpampra2trbGxtbW1ubm9vb3BwcXFxcnJyc3R0dHR1dnZ2d3d3eHl5enp6e3t8fH19fn4A", "bass_len": 7507};
+const b64 = s => Uint8Array.from(atob(s), c => c.charCodeAt(0));
+const FW = {
+  tables: [b64(SAMPLES_B64.kick), b64(SAMPLES_B64.snare), b64(SAMPLES_B64.hat), b64(SAMPLES_B64.bass)],
+  len: [SAMPLES_B64.kick_len, SAMPLES_B64.snare_len, SAMPLES_B64.hat_len, SAMPLES_B64.bass_len]
+};
+const RATE = 16e6 / 32 / 41;          // 12 195 Hz: Timer2 CTC, prescaler /32, OCR2A = 40
+const CH = [
+  {name: "Rojo", role: "Kick", c: "--c-red", key: "1"},
+  {name: "Azul", role: "Snare / clap", c: "--c-blue", key: "2"},
+  {name: "Verde", role: "Hat", c: "--c-green", key: "3"},
+  {name: "Amarillo", role: "Bajo", c: "--c-yellow", key: "4"}
+];
+const POT_DEFAULT = 126;               // cv = (126>>1)+1 = 64 -> 1 muestra por tick (tono original)
+const FLASH_FOR_SAMPLES = 25800;       // bytes aprox. libres de 32 KB tras el resto del firmware (~6,4 KB)
+
+/* Réplica exacta de synth.cpp (aritmética entera de 8 y 16 bits) */
+const SYNTH = (() => {
+  const sineTab = [], expTab = [], glideTab = [];
+  const k = Math.exp(-5), end = 1 / (1 + 255 / 10);
+  for (let i = 0; i < 256; i++) {
+    sineTab.push(Math.round(127 * Math.sin(2 * Math.PI * i / 256)));
+    expTab.push(Math.round(255 * (Math.exp(-5 * i / 255) - k) / (1 - k)));
+    glideTab.push(Math.round(255 * (1 / (1 + i / 10) - end) / (1 - end)));
+  }
+  const i8 = v => (v << 24) >> 24;
+  const sat8 = v => v > 127 ? 127 : v < -127 ? -127 : v;
+  const amp = (s, e) => i8((s * e) >> 8);
+  const fast = (p, sh) => p >= (256 >> sh) ? 255 : (p << sh) & 255;
+  const mul168 = (a, b) => (((a >> 8) * b) + (((a & 255) * b) >> 8)) & 0xffff;
+  const sine = ph => sineTab[ph >> 8];
+  const RATES = [12, 21, 58, 9];
+  const scaled = (base, cv) => Math.floor(base * Math.max(48, Math.floor((cv + 32) * 171 / 256)) / 64) & 0xffff;
+
+  function create() {
+    return {
+      active: [0, 0, 0, 0], rev: [0, 0, 0, 0], t: [0, 0, 0, 0],
+      kickInc: 262, kickSweep: 786, snInc: [944, 1500], hatInc: [2831, 4194, 2171, 3182, 3880, 5505], tomInc: [498, 793, 1064], tomBend: 249,
+      kickPh: 0, snPh: [0, 0], tomPh: [0, 0, 0], hatPh: [0, 0, 0, 0, 0, 0], lfsr: 0xACE1, snPrev: 0, hatX1: 0, hatY1: 0, hatZ1: 0,
+      lastCv: [-1, -1, -1, -1]
+    };
+  }
+  function trigger(s, v, rev) {
+    s.t[v] = 0; s.rev[v] = rev ? 1 : 0; s.active[v] = 1;
+    if (v === 0) s.kickPh = 0;
+    if (v === 1) s.snPh = [0, 0];
+    if (v === 3) s.tomPh = [0, 0, 0];
+  }
+  function update(s, cv) {
+    if (cv[0] !== s.lastCv[0]) { s.kickInc = scaled(262, cv[0]); s.kickSweep = (s.kickInc * 3) & 0xffff; }
+    if (cv[1] !== s.lastCv[1]) s.snInc = [scaled(944, cv[1]), scaled(1500, cv[1])];
+    if (cv[2] !== s.lastCv[2]) s.hatInc = [2831, 4194, 2171, 3182, 3880, 5505].map(b => scaled(b, cv[2]));
+    if (cv[3] !== s.lastCv[3]) { s.tomInc = [scaled(498, cv[3]), scaled(793, cv[3]), scaled(1064, cv[3])]; s.tomBend = s.tomInc[0] >> 1; }
+    for (let i = 0; i < 4; i++) s.lastCv[i] = cv[i];
+  }
+  const envPos = (s, v) => { const p = s.t[v] >> 8; return s.rev[v] ? 255 - p : p; };
+  function advance(s, v) {
+    let n = (s.t[v] + RATES[v]) & 0xffff;
+    if (n < s.t[v]) { s.active[v] = 0; n = 0; }
+    s.t[v] = n;
+  }
+  /* un tick de la ISR: devuelve el valor de 12 bits del DAC */
+  function tick(s, volume) {
+    let r = s.lfsr;
+    r ^= (r << 7) & 0xffff; r ^= r >> 9; r ^= (r << 8) & 0xffff;
+    s.lfsr = r;
+    const noise = i8(r);
+    let mix = 0;
+    if (s.active[0]) {
+      const p = envPos(s, 0);
+      s.kickPh = (s.kickPh + s.kickInc + mul168(s.kickSweep, expTab[fast(p, 3)])) & 0xffff;
+      const body = amp(sine(s.kickPh), expTab[p]), click = amp(noise, expTab[fast(p, 6)]);
+      mix += (sat8(body + (click >> 2)) * volume[0]) >> 4;
+      advance(s, 0);
+    }
+    if (s.active[1]) {
+      const p = envPos(s, 1);
+      s.snPh[0] = (s.snPh[0] + s.snInc[0]) & 0xffff; s.snPh[1] = (s.snPh[1] + s.snInc[1]) & 0xffff;
+      let tone = i8((sine(s.snPh[0]) >> 1) + (sine(s.snPh[1]) >> 2));
+      tone = amp(tone, expTab[fast(p, 1)]);
+      const hp = i8((noise >> 1) - (s.snPrev >> 1));
+      s.snPrev = noise;
+      mix += (sat8(tone + amp(hp, expTab[p])) * volume[1]) >> 4;
+      advance(s, 1);
+    }
+    if (s.active[2]) {
+      const p = envPos(s, 2);
+      let n = 0;
+      for (let i = 0; i < 6; i++) { s.hatPh[i] = (s.hatPh[i] + s.hatInc[i]) & 0xffff; if (s.hatPh[i] & 0x8000) n++; }
+      const x = n * 20 - 60, y = i8(x - s.hatX1);
+      s.hatX1 = x;
+      let z = sat8(y - s.hatY1);
+      s.hatY1 = y;
+      if (z < 0) z = 0;
+      const w = i8(z - s.hatZ1);
+      s.hatZ1 = z;
+      mix += (amp(w, expTab[p]) * volume[2]) >> 4;
+      advance(s, 2);
+    }
+    if (s.active[3]) {
+      const p = envPos(s, 3), bend = mul168(s.tomBend, glideTab[p]);
+      s.tomPh[0] = (s.tomPh[0] + s.tomInc[0] + bend) & 0xffff;
+      s.tomPh[1] = (s.tomPh[1] + s.tomInc[1] + bend + (bend >> 1)) & 0xffff;
+      s.tomPh[2] = (s.tomPh[2] + s.tomInc[2] + (bend << 1)) & 0xffff;
+      const m1 = amp(sine(s.tomPh[0]), expTab[p]), m2 = amp(sine(s.tomPh[1]), expTab[fast(p, 1)]),
+        m3 = amp(sine(s.tomPh[2]), expTab[fast(p, 2)]), hit = amp(noise, expTab[fast(p, 4)]);
+      mix += (sat8((m1 - (m1 >> 2)) + (m2 >> 2) + (m3 >> 3) + (hit >> 2)) * volume[3]) >> 4;
+      advance(s, 3);
+    }
+    const out = (mix >> 1) + 2048;
+    return out < 0 ? 0 : out > 4095 ? 4095 : out;
+  }
+  return {create, trigger, update, tick, RATE: 16e6 / 32 / 40, LEN: [65536 / 12, 65536 / 21, 65536 / 58, 65536 / 9].map(Math.floor)};
+})();
+
+/* Réplica de voice.cpp (misma aritmética entera) */
+const VOICE = (() => {
+  const T = {"FS":15625,"sine":[0,3,6,9,12,16,19,22,25,28,31,34,37,40,43,46,49,51,54,57,60,63,65,68,71,73,76,78,81,83,85,88,90,92,94,96,98,100,102,104,106,107,109,111,112,113,115,116,117,118,120,121,122,122,123,124,125,125,126,126,126,127,127,127,127,127,127,127,126,126,126,125,125,124,123,122,122,121,120,118,117,116,115,113,112,111,109,107,106,104,102,100,98,96,94,92,90,88,85,83,81,78,76,73,71,68,65,63,60,57,54,51,49,46,43,40,37,34,31,28,25,22,19,16,12,9,6,3,0,-3,-6,-9,-12,-16,-19,-22,-25,-28,-31,-34,-37,-40,-43,-46,-49,-51,-54,-57,-60,-63,-65,-68,-71,-73,-76,-78,-81,-83,-85,-88,-90,-92,-94,-96,-98,-100,-102,-104,-106,-107,-109,-111,-112,-113,-115,-116,-117,-118,-120,-121,-122,-122,-123,-124,-125,-125,-126,-126,-126,-127,-127,-127,-127,-127,-127,-127,-126,-126,-126,-125,-125,-124,-123,-122,-122,-121,-120,-118,-117,-116,-115,-113,-112,-111,-109,-107,-106,-104,-102,-100,-98,-96,-94,-92,-90,-88,-85,-83,-81,-78,-76,-73,-71,-68,-65,-63,-60,-57,-54,-51,-49,-46,-43,-40,-37,-34,-31,-28,-25,-22,-19,-16,-12,-9,-6,-3],"saws":[[0,-114,-127,-124,-124,-123,-122,-121,-120,-119,-118,-117,-116,-115,-114,-113,-112,-111,-110,-109,-108,-107,-106,-105,-104,-103,-102,-101,-100,-99,-98,-97,-96,-95,-94,-93,-92,-91,-90,-89,-88,-87,-86,-85,-84,-83,-82,-81,-80,-79,-78,-77,-76,-75,-74,-73,-72,-71,-70,-69,-68,-67,-66,-65,-64,-63,-62,-61,-60,-59,-58,-57,-56,-55,-54,-53,-52,-51,-50,-49,-48,-47,-46,-45,-44,-43,-42,-41,-40,-39,-38,-37,-36,-35,-34,-33,-32,-31,-30,-29,-28,-27,-26,-25,-24,-23,-22,-21,-20,-19,-18,-17,-16,-15,-14,-13,-12,-11,-10,-9,-8,-7,-6,-5,-4,-3,-2,-1,0,1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17,18,19,20,21,22,23,24,25,26,27,28,29,30,31,32,33,34,35,36,37,38,39,40,41,42,43,44,45,46,47,48,49,50,51,52,53,54,55,56,57,58,59,60,61,62,63,64,65,66,67,68,69,70,71,72,73,74,75,76,77,78,79,80,81,82,83,84,85,86,87,88,89,90,91,92,93,94,95,96,97,98,99,100,101,102,103,104,105,106,107,108,109,110,111,112,113,114,115,116,117,118,119,120,121,122,123,124,124,127,114],[0,-70,-114,-127,-124,-121,-121,-121,-119,-118,-117,-117,-115,-114,-113,-113,-111,-110,-109,-108,-107,-106,-105,-104,-103,-102,-101,-100,-99,-98,-97,-96,-95,-94,-93,-93,-91,-90,-90,-89,-87,-87,-86,-85,-84,-83,-82,-81,-80,-79,-78,-77,-76,-75,-74,-73,-72,-71,-70,-69,-68,-67,-66,-65,-64,-63,-62,-61,-60,-59,-58,-57,-56,-55,-54,-53,-52,-51,-50,-49,-48,-47,-46,-45,-44,-43,-42,-41,-40,-39,-38,-37,-36,-35,-34,-33,-32,-31,-30,-29,-28,-27,-26,-25,-24,-23,-22,-21,-20,-19,-18,-17,-16,-15,-14,-13,-12,-11,-10,-9,-8,-7,-6,-5,-4,-3,-2,-1,0,1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17,18,19,20,21,22,23,24,25,26,27,28,29,30,31,32,33,34,35,36,37,38,39,40,41,42,43,44,45,46,47,48,49,50,51,52,53,54,55,56,57,58,59,60,61,62,63,64,65,66,67,68,69,70,71,72,73,74,75,76,77,78,79,80,81,82,83,84,85,86,87,87,89,90,90,91,93,93,94,95,96,97,98,99,100,101,102,103,104,105,106,107,108,109,110,111,113,113,114,115,117,117,118,119,121,121,121,124,127,114,70],[0,-38,-71,-98,-115,-124,-127,-126,-123,-120,-119,-118,-118,-117,-117,-115,-114,-113,-112,-111,-110,-109,-108,-107,-106,-105,-104,-103,-102,-101,-100,-99,-98,-97,-96,-95,-94,-93,-92,-91,-89,-88,-87,-86,-86,-85,-83,-82,-81,-80,-79,-78,-77,-76,-75,-74,-73,-72,-71,-70,-69,-68,-67,-66,-65,-64,-63,-62,-61,-60,-59,-58,-57,-56,-55,-54,-53,-52,-51,-50,-49,-48,-47,-46,-45,-44,-43,-42,-41,-40,-39,-38,-37,-36,-35,-34,-33,-32,-31,-30,-28,-27,-26,-25,-24,-23,-22,-21,-20,-19,-18,-17,-16,-15,-14,-13,-12,-11,-10,-9,-8,-7,-6,-5,-4,-3,-2,-1,0,1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17,18,19,20,21,22,23,24,25,26,27,28,30,31,32,33,34,35,36,37,38,39,40,41,42,43,44,45,46,47,48,49,50,51,52,53,54,55,56,57,58,59,60,61,62,63,64,65,66,67,68,69,70,71,72,73,74,75,76,77,78,79,80,81,82,83,85,86,86,87,88,89,91,92,93,94,95,96,97,98,99,100,101,102,103,104,105,106,107,108,109,110,111,112,113,114,115,117,117,118,118,119,120,123,126,127,124,115,98,71,38],[0,-20,-40,-58,-75,-89,-101,-111,-118,-123,-126,-127,-127,-126,-124,-122,-120,-118,-116,-115,-114,-113,-112,-112,-111,-110,-109,-108,-107,-106,-105,-103,-102,-101,-100,-99,-98,-97,-96,-95,-94,-93,-92,-91,-90,-88,-87,-86,-85,-84,-83,-82,-81,-80,-79,-78,-77,-76,-75,-74,-72,-71,-70,-69,-68,-67,-66,-65,-64,-63,-62,-61,-60,-59,-58,-56,-55,-54,-53,-52,-51,-50,-49,-48,-47,-46,-45,-44,-43,-42,-40,-39,-38,-37,-36,-35,-34,-33,-32,-31,-30,-29,-28,-27,-26,-25,-23,-22,-21,-20,-19,-18,-17,-16,-15,-14,-13,-12,-11,-10,-9,-7,-6,-5,-4,-3,-2,-1,0,1,2,3,4,5,6,7,9,10,11,12,13,14,15,16,17,18,19,20,21,22,23,25,26,27,28,29,30,31,32,33,34,35,36,37,38,39,40,42,43,44,45,46,47,48,49,50,51,52,53,54,55,56,58,59,60,61,62,63,64,65,66,67,68,69,70,71,72,74,75,76,77,78,79,80,81,82,83,84,85,86,87,88,90,91,92,93,94,95,96,97,98,99,100,101,102,103,105,106,107,108,109,110,111,112,112,113,114,115,116,118,120,122,124,126,127,127,126,123,118,111,101,89,75,58,40,20],[0,-11,-22,-33,-43,-53,-63,-72,-81,-89,-96,-102,-108,-112,-117,-120,-123,-125,-126,-127,-127,-127,-126,-125,-124,-123,-121,-119,-118,-116,-114,-112,-111,-109,-108,-106,-105,-104,-103,-102,-101,-100,-99,-98,-97,-96,-95,-94,-93,-92,-91,-90,-89,-88,-86,-85,-84,-82,-81,-80,-79,-77,-76,-75,-74,-72,-71,-70,-69,-68,-67,-66,-65,-64,-63,-62,-61,-59,-58,-57,-56,-55,-54,-52,-51,-50,-49,-47,-46,-45,-44,-43,-41,-40,-39,-38,-37,-36,-35,-34,-32,-31,-30,-29,-28,-27,-26,-25,-23,-22,-21,-20,-19,-17,-16,-15,-14,-13,-11,-10,-9,-8,-7,-6,-4,-3,-2,-1,0,1,2,3,4,6,7,8,9,10,11,13,14,15,16,17,19,20,21,22,23,25,26,27,28,29,30,31,32,34,35,36,37,38,39,40,41,43,44,45,46,47,49,50,51,52,54,55,56,57,58,59,61,62,63,64,65,66,67,68,69,70,71,72,74,75,76,77,79,80,81,82,84,85,86,88,89,90,91,92,93,94,95,96,97,98,99,100,101,102,103,104,105,106,108,109,111,112,114,116,118,119,121,123,124,125,126,127,127,127,126,125,123,120,117,112,108,102,96,89,81,72,63,53,43,33,22,11],[0,-7,-13,-20,-26,-32,-38,-45,-51,-56,-62,-68,-73,-78,-83,-88,-92,-96,-100,-104,-107,-110,-113,-116,-118,-120,-122,-123,-124,-125,-126,-127,-127,-127,-127,-127,-126,-125,-125,-124,-123,-121,-120,-119,-117,-116,-114,-112,-111,-109,-107,-105,-103,-102,-100,-98,-97,-95,-93,-92,-90,-88,-87,-85,-84,-83,-81,-80,-79,-77,-76,-75,-74,-73,-72,-70,-69,-68,-67,-66,-65,-64,-62,-61,-60,-59,-58,-56,-55,-54,-52,-51,-50,-48,-47,-45,-44,-43,-41,-40,-38,-37,-35,-34,-32,-31,-29,-28,-26,-25,-23,-22,-21,-19,-18,-16,-15,-14,-12,-11,-10,-9,-7,-6,-5,-4,-2,-1,0,1,2,4,5,6,7,9,10,11,12,14,15,16,18,19,21,22,23,25,26,28,29,31,32,34,35,37,38,40,41,43,44,45,47,48,50,51,52,54,55,56,58,59,60,61,62,64,65,66,67,68,69,70,72,73,74,75,76,77,79,80,81,83,84,85,87,88,90,92,93,95,97,98,100,102,103,105,107,109,111,112,114,116,117,119,120,121,123,124,125,125,126,127,127,127,127,127,126,125,124,123,122,120,118,116,113,110,107,104,100,96,92,88,83,78,73,68,62,56,51,45,38,32,26,20,13,7],[0,-4,-8,-13,-17,-21,-25,-29,-34,-38,-42,-46,-50,-53,-57,-61,-65,-68,-72,-75,-78,-82,-85,-88,-91,-94,-96,-99,-101,-104,-106,-108,-110,-112,-114,-116,-117,-119,-120,-121,-123,-124,-124,-125,-126,-126,-127,-127,-127,-127,-127,-127,-126,-126,-126,-125,-124,-123,-122,-122,-120,-119,-118,-117,-115,-114,-112,-111,-109,-107,-106,-104,-102,-100,-98,-96,-94,-92,-90,-88,-86,-84,-82,-80,-78,-76,-74,-71,-69,-67,-65,-63,-61,-59,-57,-55,-53,-51,-49,-47,-45,-43,-41,-39,-37,-36,-34,-32,-30,-29,-27,-25,-24,-22,-21,-19,-17,-16,-14,-13,-11,-10,-9,-7,-6,-4,-3,-1,0,1,3,4,6,7,9,10,11,13,14,16,17,19,21,22,24,25,27,29,30,32,34,36,37,39,41,43,45,47,49,51,53,55,57,59,61,63,65,67,69,71,74,76,78,80,82,84,86,88,90,92,94,96,98,100,102,104,106,107,109,111,112,114,115,117,118,119,120,122,122,123,124,125,126,126,126,127,127,127,127,127,127,126,126,125,124,124,123,121,120,119,117,116,114,112,110,108,106,104,101,99,96,94,91,88,85,82,78,75,72,68,65,61,57,53,50,46,42,38,34,29,25,21,17,13,8,4],[0,-3,-6,-9,-12,-16,-19,-22,-25,-28,-31,-34,-37,-40,-43,-46,-49,-51,-54,-57,-60,-63,-65,-68,-71,-73,-76,-78,-81,-83,-85,-88,-90,-92,-94,-96,-98,-100,-102,-104,-106,-107,-109,-111,-112,-113,-115,-116,-117,-118,-120,-121,-122,-122,-123,-124,-125,-125,-126,-126,-126,-127,-127,-127,-127,-127,-127,-127,-126,-126,-126,-125,-125,-124,-123,-122,-122,-121,-120,-118,-117,-116,-115,-113,-112,-111,-109,-107,-106,-104,-102,-100,-98,-96,-94,-92,-90,-88,-85,-83,-81,-78,-76,-73,-71,-68,-65,-63,-60,-57,-54,-51,-49,-46,-43,-40,-37,-34,-31,-28,-25,-22,-19,-16,-12,-9,-6,-3,0,3,6,9,12,16,19,22,25,28,31,34,37,40,43,46,49,51,54,57,60,63,65,68,71,73,76,78,81,83,85,88,90,92,94,96,98,100,102,104,106,107,109,111,112,113,115,116,117,118,120,121,122,122,123,124,125,125,126,126,126,127,127,127,127,127,127,127,126,126,126,125,125,124,123,122,122,121,120,118,117,116,115,113,112,111,109,107,106,104,102,100,98,96,94,92,90,88,85,83,81,78,76,73,71,68,65,63,60,57,54,51,49,46,43,40,37,34,31,28,25,22,19,16,12,9,6,3]],"exp2":[32768,32857,32946,33035,33125,33215,33305,33395,33486,33576,33667,33759,33850,33942,34034,34126,34219,34312,34405,34498,34591,34685,34779,34874,34968,35063,35158,35253,35349,35445,35541,35637,35734,35831,35928,36025,36123,36221,36319,36417,36516,36615,36715,36814,36914,37014,37114,37215,37316,37417,37518,37620,37722,37824,37927,38030,38133,38236,38340,38444,38548,38653,38757,38863,38968,39074,39180,39286,39392,39499,39606,39714,39821,39929,40037,40146,40255,40364,40473,40583,40693,40804,40914,41025,41136,41248,41360,41472,41584,41697,41810,41923,42037,42151,42265,42380,42495,42610,42726,42841,42958,43074,43191,43308,43425,43543,43661,43780,43898,44017,44137,44256,44376,44497,44617,44738,44859,44981,45103,45225,45348,45471,45594,45718,45842,45966,46091,46216,46341,46467,46593,46719,46846,46973,47100,47228,47356,47484,47613,47742,47871,48001,48131,48262,48393,48524,48655,48787,48920,49052,49185,49319,49452,49586,49721,49856,49991,50126,50262,50399,50535,50672,50810,50947,51085,51224,51363,51502,51642,51782,51922,52063,52204,52346,52488,52630,52773,52916,53059,53203,53347,53492,53637,53782,53928,54074,54221,54368,54515,54663,54811,54960,55109,55258,55408,55558,55709,55860,56012,56163,56316,56468,56622,56775,56929,57083,57238,57393,57549,57705,57861,58018,58176,58333,58491,58650,58809,58968,59128,59289,59449,59611,59772,59934,60097,60260,60423,60587,60751,60916,61081,61247,61413,61579,61746,61914,62081,62250,62419,62588,62757,62928,63098,63269,63441,63613,63785,63958,64132,64306,64480,64655,64830,65006,65182,65359,65535],"ftab":[395,403,412,420,429,437,446,455,465,474,484,493,504,514,524,535,546,557,568,580,592,604,616,629,641,655,668,681,695,709,724,739,754,769,785,801,817,834,851,868,886,904,922,941,960,980,1000,1020,1041,1062,1084,1106,1128,1151,1175,1199,1223,1248,1273,1299,1326,1353,1380,1409,1437,1466,1496,1527,1558,1590,1622,1655,1689,1723,1758,1794,1831,1868,1906,1945,1985,2025,2066,2108,2151,2195,2240,2285,2332,2380,2428,2477,2528,2579,2632,2686,2740,2796,2853,2911,2971,3031,3093,3156,3220,3286,3353,3421,3491,3562,3634,3708,3784,3861,3939,4020,4102,4185,4270,4357,4446,4537,4629,4723,4819,4918,5018,5120,5224,5331,5439,5550,5663,5778,5896,6016,6138,6263,6391,6521,6654,6789,6927,7068,7212,7359,7509,7661,7817,7976,8139,8304,8473,8646,8822,9001,9184,9371,9562,9756,9954,10157,10363,10574,10789,11008,11232,11460,11693,11931,12173,12420,12673,12930,13193,13460,13734,14012,14297,14587,14883,15185,15493,15807,16127,16454,16787,17127,17474,17828,18189,18557,18933,19316,19706,20104,20511,20925,21348,21779,22218,22666,23123,23589,24064,24549,25043,25547,26060,26584,27118,27662,28217,28782,29359,29946,30545,31156,31778,32412,33058,33717,34388,35071,35768,36477,37200,37936,38686,39450,40227,41019,41826,42647,43483,44334,45200,46081,46978,47890,48819,49763,50724,51701,52694,53704,54730,55773,56833,57910,59004,60114,61242,62387,63549,64728],"damp":[250,247,243,240,237,234,231,227,224,221,218,216,213,210,207,204,201,199,196,193,191,188,186,183,181,178,176,174,171,169,167,165,162,160,158,156,154,152,150,148,146,144,142,140,138,136,134,133,131,129,127,126,124,122,121,119,117,116,114,113,111,110,108,107,105,104,103,101,100,99,97,96,95,93,92,91,90,88,87,86,85,84,83,82,80,79,78,77,76,75,74,73,72,71,70,69,68,68,67,66,65,64,63,62,61,61,60,59,58,57,57,56,55,54,54,53,52,52,51,50,49,49,48,48,47,46,46,45,44,44,43,43,42,42,41,40,40,39,39,38,38,37,37,36,36,35,35,34,34,33,33,33,32,32,31,31,30,30,30,29,29,28,28,28,27,27,27,26,26,26,25,25,25,24,24,24,23,23,23,22,22,22,21,21,21,21,20,20,20,19,19,19,19,18,18,18,18,18,17,17,17,17,16,16,16,16,16,15,15,15,15,14,14,14,14,14,14,13,13,13,13,13,12,12,12,12,12,12,12,11,11,11,11,11,11,10,10,10,10,10,10,10,10,9,9,9,9,9,9,9,9,8,8,8,8,8],"decay":[255,250,245,241,236,232,228,223,219,215,211,207,203,199,195,192,188,185,181,178,174,171,168,165,162,159,156,153,150,147,144,141,139,136,134,131,129,126,124,121,119,117,115,113,110,108,106,104,102,100,99,97,95,93,91,90,88,86,85,83,81,80,78,77,76,74,73,71,70,69,67,66,65,64,62,61,60,59,58,57,56,55,54,53,52,51,50,49,48,47,46,45,44,44,43,42,41,40,40,39,38,37,37,36,35,35,34,33,33,32,31,31,30,30,29,29,28,28,27,27,26,26,25,25,24,24,23,23,22,22,22,21,21,20,20,20,19,19,18,18,18,17,17,17,17,16,16,16,15,15,15,14,14,14,14,13,13,13,13,12,12,12,12,11,11,11,11,11,10,10,10,10,10,10,9,9,9,9,9,8,8,8,8,8,8,8,7,7,7,7,7,7,7,7,6,6,6,6,6,6,6,6,5,5,5,5,5,5,5,5,5,5,5,4,4,4,4,4,4,4,4,4,4,4,4,4,3,3,3,3,3,3,3,3,3,3,3,3,3,3,3,3,3,3,2,2,2,2,2,2,2,2,2,2,2,2],"incBase":8779,"incMax":7516193};
+  const MODELS = ["ANALOG", "FM", "FOLD", "ACORDE", "RUIDO"];
+  const WAVES = [
+    ["Seno", "Triángulo", "Sierra", "Pulso", "Sierra + sub", "Dos sierras"],
+    ["Ratio 1", "Ratio 2", "Ratio 3", "Ratio 0,5", "Ratio 3,5", "Ratio 7"],
+    ["Pliegue de seno", "Pliegue de triángulo", "Pliegue seno + octava"],
+    ["Enjambre", "Octavas", "Quinta", "Mayor", "Menor", "Sus4"],
+    ["Blanco", "A reloj", "Metálico", "Polvo"]
+  ];
+  const TIMBRE = [
+    ["sin efecto", "sin efecto", "sin efecto", "ancho de pulso", "nivel del sub", "desafinación"],
+    Array(6).fill("índice de FM"), Array(3).fill("cantidad de pliegue"),
+    Array(6).fill("desafinación"), ["sin efecto", "sin efecto", "sin efecto", "densidad"]
+  ];
+  const OSC_BASE = [0, 6, 12, 15, 21];
+  const i8 = v => (v << 24) >> 24;
+  const amp8 = (s, g) => i8((s * g) >> 8);
+  const mul8 = (a, b) => Math.floor(a * b / 256);
+  const mul16 = (a, b) => Math.floor(a * b / 65536);
+  const satAdd = (a, b) => { const r = a + b; return r > 32767 || r < -32768 ? (b < 0 ? -32767 : 32767) : r; };
+  const satSub = (a, b) => { const r = a - b; return r > 32767 || r < -32768 ? (b < 0 ? 32767 : -32767) : r; };
+  const triangle = i => i < 128 ? i * 2 - 128 : 382 - i * 2;
+  const M24 = 0xFFFFFF;
+
+  function create() {
+    return {
+      p: {osc: 2, timbre: 96, cut: 200, damp: 200, inGain: 230, envAmt: 96, decK: 20, vol: 255, drone: 1, fmode: 0,
+          inc1: 54863, inc2: 54863, inc3: 54863, band: 0},
+      pluck: 0, ph1: 0, ph2: 0, ph3: 0, lfsr: 0xACE1, env: 0, fCoef: 3000, fLp: 0, fBp: 0,
+      tickCount: 0, attacking: 0, lastGate: 0, lastRst: 1, ampNow: 255, held: 0
+    };
+  }
+
+  function pitchToInc(pitch) {
+    if (pitch < 0) pitch = 0;
+    const octave = pitch >> 10, frac = pitch & 1023, i = frac >> 2;
+    const a = T.exp2[i], b = T.exp2[i + 1], m = a + (((b - a) * (frac & 3)) >> 2);
+    const inc = Math.floor(T.incBase * m / 32768) * Math.pow(2, octave);
+    return Math.min(inc, T.incMax);
+  }
+  const limit = v => Math.min(v, T.incMax);
+  const times = (inc, ratio) => limit(Math.floor((inc >> 4) * ratio / 64));
+  function tame(amount, inc) {
+    const lo = Math.floor(T.incMax / 8), hi = Math.floor(T.incMax / 2);
+    if (inc <= lo) return amount;
+    if (inc >= hi) return 0;
+    return Math.floor(amount * ((hi - inc) >> 8) / ((hi - lo) >> 8));
+  }
+  function pitchOf(c) {
+    let fine = c.fine - 512;
+    if (fine > 10) fine -= 10; else if (fine < -10) fine += 10; else fine = 0;
+    return c.coarse * 10 + Math.trunc(fine / 6) + c.octave * 1024;
+  }
+
+  function update(s, c) {
+    const model = c.model < 5 ? c.model : 0, wave = c.wave < WAVES[model].length ? c.wave : 0, osc = OSC_BASE[model] + wave;
+    const inc1 = pitchToInc(pitchOf(c));
+    let inc2 = inc1, inc3 = inc1, top = inc1, timbre = c.timbre;
+    if (osc === 3) { /* ancho de pulso */ }
+    else if (osc === 4) inc2 = inc1 >> 1;
+    else if (osc === 5) { inc2 = limit(inc1 + (((inc1 >> 8) * timbre) >> 6)); top = inc2; }
+    else if (model === 1) { inc2 = times(inc1, [1024, 2048, 3072, 512, 3584, 7168][wave]); timbre = tame(timbre, Math.max(inc1, inc2)); }
+    else if (model === 2) timbre = 16 + tame((timbre * 239) >> 8, inc1);
+    else if (model === 3) {
+      const det = Math.floor((inc1 >> 8) * timbre / (wave === 0 ? 32 : 256));
+      inc2 = limit(times(inc1, [1024, 2048, 1534, 1290, 1218, 1367][wave]) + det);
+      inc3 = times(inc1, [1024, 512, 2048, 1534, 1534, 1534][wave]);
+      inc3 = inc3 > det ? inc3 - det : inc3;
+      top = Math.max(inc1, inc2, inc3);
+    } else if (model === 4) {
+      inc2 = limit(inc1 * 8);
+      if (wave === 2) { inc2 = times(inc1, 1519); inc3 = times(inc1, 2140); }
+    }
+    let band = 0, harmonics = 128;
+    while (band < 7 && top * harmonics > 0x800000) { band++; harmonics >>= 1; }
+    const res = c.res >> 2;
+    Object.assign(s.p, {osc, timbre, inc1, inc2, inc3, band, cut: c.cutoff >> 2, damp: T.damp[res], inGain: 255 - ((res * 3) >> 2),
+      envAmt: c.envAmt, decK: T.decay[c.decay], vol: c.volume, drone: c.drone, fmode: c.fmode});
+  }
+
+  function noise(s) {
+    let r = s.lfsr;
+    r ^= (r << 7) & 0xFFFF; r ^= r >> 9; r ^= (r << 8) & 0xFFFF;
+    s.lfsr = r;
+    return r;
+  }
+  function oscillator(s) {
+    const p = s.p, osc = p.osc, before2 = s.ph2, sine = T.sine, saw = T.saws[p.band];
+    s.ph1 = (s.ph1 + p.inc1) & M24; s.ph2 = (s.ph2 + p.inc2) & M24;
+    const a = s.ph1 >> 16, b = s.ph2 >> 16;
+    if (osc < 6) {
+      if (osc === 0) return sine[a];
+      if (osc === 1) return triangle(a);
+      if (osc === 2) return saw[a];
+      if (osc === 3) { const w = 128 - ((p.timbre * 115) >> 8); return i8((saw[a] - saw[(a + w) & 255]) >> 1); }
+      if (osc === 4) return i8((saw[a] >> 1) + amp8((b & 128) ? -63 : 63, p.timbre));
+      return i8((saw[a] >> 1) + (saw[b] >> 1));
+    }
+    if (osc < 12) {
+      const mod = sine[b] * p.timbre;
+      return sine[(((s.ph1 >> 8) + mod * 2) & 0xFFFF) >> 8];
+    }
+    if (osc < 15) {
+      const src = osc === 12 ? sine[a] : osc === 13 ? triangle(a) : i8((sine[a] >> 1) + (sine[(a << 1) & 255] >> 1));
+      return sine[((src * p.timbre) >> 5) & 255];
+    }
+    if (osc < 21) {
+      s.ph3 = (s.ph3 + p.inc3) & M24;
+      return i8((saw[a] >> 1) + (saw[b] >> 2) + (saw[s.ph3 >> 16] >> 2));
+    }
+    if (osc === 21) return i8(noise(s));
+    if (osc === 22) { if (s.ph2 < before2) s.held = i8(noise(s)); return s.held; }
+    if (osc === 23) { s.ph3 = (s.ph3 + p.inc3) & M24; return ((a ^ b ^ (s.ph3 >> 16)) & 128) ? 100 : -100; }
+    const r = noise(s);
+    return (r >> 8) <= (p.timbre >> 4) ? i8(r) : 0;
+  }
+
+  /* un tick de la ISR. gate: nivel del pad/gate rojo; rstPin: nivel del pin RESET (0 = señal presente) */
+  function tick(s, gate, rstPin) {
+    const p = s.p;
+    if (s.lastRst && !rstPin) { s.ph1 = 0; s.ph2 = 0; s.ph3 = 0; }
+    s.lastRst = rstPin;
+    if (gate && !s.lastGate) s.attacking = 1;
+    s.lastGate = gate;
+    if (s.pluck) { s.pluck = 0; s.attacking = 1; }
+    s.tickCount = (s.tickCount + 1) & 255;
+    const slot = s.tickCount & 3;
+    if (slot === 0) {
+      if (s.attacking) { if (s.env >= 65535 - 4096) { s.env = 65535; s.attacking = 0; } else s.env += 4096; }
+      else if (gate) s.env = 65535;
+      else if (s.env) { const d = (((s.env >> 8) * p.decK) >> 6) + 1; s.env = s.env > d ? s.env - d : 0; }
+    } else if (slot === 1) {
+      s.fCoef = T.ftab[Math.min(255, p.cut + (((s.env >> 8) * p.envAmt) >> 8))];
+    } else if (slot === 2) {
+      s.ampNow = p.drone ? p.vol : ((s.env >> 8) * p.vol) >> 8;
+    }
+    const inp = (oscillator(s) * p.inGain) >> 3, f = s.fCoef;
+    let lp = s.fLp, bp = s.fBp, hp = 0;
+    for (let i = 0; i < 2; i++) {
+      lp = satAdd(lp, mul16(bp, f));
+      hp = satSub(satSub(inp, lp), mul8(bp, p.damp));
+      bp = satAdd(bp, mul16(hp, f));
+    }
+    s.fLp = lp; s.fBp = bp;
+    const y = p.fmode === 0 ? lp : p.fmode === 1 ? bp : hp;
+    const out = (mul8(y, s.ampNow) >> 1) + 2048;
+    return out < 0 ? 0 : out > 4095 ? 4095 : out;
+  }
+  return {create, update, tick, pitchOf, T, MODELS, WAVES, TIMBRE, RATE: T.FS};
+})();
+
+/* Réplica de speech.cpp (misma aritmética entera) */
+const TALK = (() => {
+  const T = {"sine9":[0,2,3,5,6,8,9,11,12,14,16,17,19,20,22,23,25,26,28,29,31,32,34,35,37,38,40,41,43,44,46,47,49,50,51,53,54,56,57,58,60,61,63,64,65,67,68,69,71,72,73,74,76,77,78,79,81,82,83,84,85,86,88,89,90,91,92,93,94,95,96,97,98,99,100,101,102,103,104,105,106,106,107,108,109,110,111,111,112,113,113,114,115,115,116,117,117,118,118,119,120,120,121,121,122,122,122,123,123,124,124,124,125,125,125,125,126,126,126,126,126,127,127,127,127,127,127,127,127,127,127,127,127,127,127,127,126,126,126,126,126,125,125,125,125,124,124,124,123,123,122,122,122,121,121,120,120,119,118,118,117,117,116,115,115,114,113,113,112,111,111,110,109,108,107,106,106,105,104,103,102,101,100,99,98,97,96,95,94,93,92,91,90,89,88,86,85,84,83,82,81,79,78,77,76,74,73,72,71,69,68,67,65,64,63,61,60,58,57,56,54,53,51,50,49,47,46,44,43,41,40,38,37,35,34,32,31,29,28,26,25,23,22,20,19,17,16,14,12,11,9,8,6,5,3,2,0,-2,-3,-5,-6,-8,-9,-11,-12,-14,-16,-17,-19,-20,-22,-23,-25,-26,-28,-29,-31,-32,-34,-35,-37,-38,-40,-41,-43,-44,-46,-47,-49,-50,-51,-53,-54,-56,-57,-58,-60,-61,-63,-64,-65,-67,-68,-69,-71,-72,-73,-74,-76,-77,-78,-79,-81,-82,-83,-84,-85,-86,-88,-89,-90,-91,-92,-93,-94,-95,-96,-97,-98,-99,-100,-101,-102,-103,-104,-105,-106,-106,-107,-108,-109,-110,-111,-111,-112,-113,-113,-114,-115,-115,-116,-117,-117,-118,-118,-119,-120,-120,-121,-121,-122,-122,-122,-123,-123,-124,-124,-124,-125,-125,-125,-125,-126,-126,-126,-126,-126,-127,-127,-127,-127,-127,-127,-127,-127,-127,-127,-127,-127,-127,-127,-127,-126,-126,-126,-126,-126,-125,-125,-125,-125,-124,-124,-124,-123,-123,-122,-122,-122,-121,-121,-120,-120,-119,-118,-118,-117,-117,-116,-115,-115,-114,-113,-113,-112,-111,-111,-110,-109,-108,-107,-106,-106,-105,-104,-103,-102,-101,-100,-99,-98,-97,-96,-95,-94,-93,-92,-91,-90,-89,-88,-86,-85,-84,-83,-82,-81,-79,-78,-77,-76,-74,-73,-72,-71,-69,-68,-67,-65,-64,-63,-61,-60,-58,-57,-56,-54,-53,-51,-50,-49,-47,-46,-44,-43,-41,-40,-38,-37,-35,-34,-32,-31,-29,-28,-26,-25,-23,-22,-20,-19,-17,-16,-14,-12,-11,-9,-8,-6,-5,-3,-2],"FS":13888.888888888889,"sounds":[[14,0,280,2290,3010,280,2290,3010,150,90,40,0,0],[14,0,390,1990,2550,390,1990,2550,150,90,40,0,0],[14,0,470,2000,2600,470,2000,2600,150,90,40,0,0],[14,0,500,1840,2480,500,1840,2480,150,90,40,0,0],[14,0,660,1720,2410,660,1720,2410,150,90,40,0,0],[14,0,570,1150,2450,570,1150,2450,150,90,40,0,0],[14,0,620,1190,2390,620,1190,2390,150,90,40,0,0],[14,0,590,880,2540,590,880,2540,150,90,40,0,0],[14,0,730,1150,2440,730,1150,2440,150,90,40,0,0],[14,0,500,900,2450,500,900,2450,150,90,40,0,0],[14,0,440,1020,2240,440,1020,2240,150,90,40,0,0],[14,0,310,870,2240,310,870,2240,150,90,40,0,0],[14,0,260,1000,2200,260,1000,2200,150,25,12,0,0],[14,0,280,1650,2600,280,1650,2600,150,28,14,0,0],[14,0,280,1350,2600,280,1350,2600,150,28,14,0,0],[14,0,280,2200,2750,280,2200,2750,150,25,14,0,0],[14,0,280,950,2200,280,950,2200,150,25,12,0,0],[14,0,360,1400,2700,360,1400,2700,140,65,25,0,0],[14,0,360,1050,2700,360,1050,2700,140,65,25,0,0],[14,0,300,620,2200,300,620,2200,140,60,14,0,0],[14,0,420,1300,1600,420,1300,1600,140,80,45,0,0],[40,4,280,2290,3010,420,1300,1600,150,90,40,0,0],[40,4,500,1840,2480,420,1300,1600,150,90,40,0,0],[38,4,570,1150,2450,420,1300,1600,150,90,40,0,0],[40,4,730,1150,2440,420,1300,1600,150,90,40,0,0],[37,4,500,900,2450,420,1300,1600,150,90,40,0,0],[33,4,470,2000,2600,280,2290,3010,150,90,40,0,0],[40,4,730,1150,2440,280,2290,3010,150,90,40,0,0],[45,4,500,900,2450,280,2290,3010,150,90,40,0,0],[37,4,590,880,2540,390,1990,2550,150,90,40,0,0],[34,4,280,2290,3010,500,1840,2480,150,90,40,0,0],[28,4,500,1840,2480,360,1400,2700,150,90,40,0,0],[36,4,280,2290,3010,310,870,2240,150,90,40,0,0],[34,4,570,1150,2450,310,870,2240,150,90,40,0,0],[34,4,390,1990,2550,300,620,2200,150,90,40,0,0],[40,4,730,1150,2440,300,620,2200,150,90,40,0,0],[26,4,500,900,2450,300,620,2200,150,90,40,0,0],[14,2,280,2000,2700,280,2000,2700,80,30,14,70,104],[14,0,300,1100,2300,300,1100,2300,120,30,10,40,28],[14,0,280,1700,2600,280,1700,2600,80,22,10,125,104],[14,0,300,1850,2500,300,1850,2500,80,30,12,70,96],[14,0,320,1600,2550,320,1600,2550,125,40,14,105,22],[9,2,350,800,2200,350,800,2200,110,55,20,20,48],[9,2,350,700,2200,350,700,2200,110,55,20,18,48],[2,2,300,800,2200,300,800,2200,110,55,20,20,24],[2,2,300,700,2200,300,700,2200,110,55,20,18,24],[9,2,350,1800,2700,350,1800,2700,110,55,20,90,56],[9,2,350,1600,2600,350,1600,2600,110,55,20,80,56],[2,2,300,1750,2600,300,1750,2600,110,55,20,85,28],[2,2,300,1600,2600,300,1600,2600,110,55,20,75,28],[11,2,300,2100,2600,300,2100,2600,110,55,20,60,64],[11,2,300,1100,2300,300,1100,2300,110,55,20,35,64],[11,2,300,2000,2600,300,2000,2600,110,55,20,58,48],[11,2,300,1100,2300,300,1100,2300,110,55,20,33,48],[14,2,300,1850,2600,300,1850,2600,0,0,0,73,152],[14,0,500,1800,2500,500,1800,2500,0,0,0,53,64],[14,0,500,1100,2450,500,1100,2450,0,0,0,33,64],[14,0,300,620,2200,300,620,2200,0,0,0,18,56],[14,0,400,1100,2300,400,1100,2300,0,0,0,98,44],[8,0,300,1800,2700,300,1800,2700,0,0,0,135,128],[8,0,300,1500,2600,300,1500,2600,0,0,0,120,128],[10,0,300,1850,2500,300,1850,2500,0,0,0,73,136],[8,0,300,1600,2600,300,1600,2600,0,0,0,145,44],[10,2,300,1800,2700,300,1800,2700,0,0,0,105,112],[14,2,300,1600,2600,300,1600,2600,0,0,0,90,112],[34,2,300,1800,2700,300,1800,2700,0,0,0,130,120],[11,2,300,2100,2600,300,2100,2600,0,0,0,63,120],[11,2,300,1100,2300,300,1100,2300,0,0,0,38,120],[11,2,300,2000,2600,300,2000,2600,0,0,0,60,88],[9,2,300,1100,2300,300,1100,2300,0,0,0,35,88],[20,2,350,900,2200,350,900,2200,0,0,0,23,96],[20,2,350,700,2200,350,700,2200,0,0,0,18,96],[16,4,200,2500,3000,900,700,2600,150,90,30,0,0],[16,4,290,2310,3000,840,870,2600,150,90,30,0,0],[16,4,380,2120,3000,780,1040,2600,150,90,30,0,0],[16,4,470,1930,3000,720,1210,2600,150,90,30,0,0],[16,4,560,1740,3000,660,1380,2600,150,90,30,0,0],[16,4,650,1550,3000,600,1550,2600,150,90,30,0,0],[16,4,740,1360,3000,540,1720,2600,150,90,30,0,0],[16,4,830,1170,3000,480,1890,2600,150,90,30,0,0],[16,4,920,980,3000,420,2060,2600,150,90,30,0,0],[16,4,1010,790,3000,360,2230,2600,150,90,30,0,0],[60,5,600,1200,0,900,300,0,140,60,0,0,0],[20,5,800,1200,0,1600,2400,0,140,60,0,0,0],[20,5,1600,2400,0,800,1200,0,140,60,0,0,0],[108,5,400,600,0,1800,2700,0,140,60,0,0,0],[106,5,1800,2700,0,400,600,0,140,60,0,0,0],[100,5,700,2100,0,750,900,0,140,60,0,0,0],[27,5,2000,2500,0,3000,3500,0,140,60,0,0,0],[120,5,500,1500,0,1000,3000,0,140,60,0,0,0],[60,5,1200,1800,0,300,450,0,140,60,0,0,0],[50,5,950,1900,0,950,1900,0,140,60,0,0,0],[40,1,400,800,0,400,800,0,160,40,0,0,0],[54,1,630,1260,0,630,1260,0,160,40,0,0,0],[56,1,860,1720,0,860,1720,0,160,40,0,0,0],[52,1,1090,2180,0,1090,2180,0,160,40,0,0,0],[60,1,1320,2640,0,1320,2640,0,160,40,0,0,0],[20,9,1550,3100,0,1550,3100,0,160,40,0,0,0],[21,9,1780,3560,0,1780,3560,0,160,40,0,0,0],[20,9,2010,4020,0,2010,4020,0,160,40,0,0,0],[54,9,2240,4480,0,2240,4480,0,160,40,0,0,0],[52,9,2470,4940,0,2470,4940,0,160,40,0,0,0],[32,4,250,900,3200,900,2900,2000,110,90,30,38,32],[60,4,370,1150,3200,830,2700,2000,110,90,30,45,0],[36,4,490,1400,3200,760,2500,2000,110,90,30,53,0],[24,4,610,1650,3200,690,2300,2000,110,90,30,60,32],[35,4,250,1900,3200,620,2100,2000,110,90,30,68,0],[70,4,370,2150,3200,550,1900,2000,110,90,30,75,0],[32,4,490,2400,3200,480,1700,2000,110,90,30,83,32],[52,4,610,2650,3200,410,1500,2000,110,90,30,90,0],[19,4,250,2900,3200,340,1300,2000,110,90,30,98,0],[15,4,370,3150,3200,270,1100,2000,110,90,30,105,32],[19,1,941,1336,0,941,1336,0,105,105,0,0,0],[19,1,697,1209,0,697,1209,0,105,105,0,0,0],[19,1,697,1336,0,697,1336,0,105,105,0,0,0],[19,1,697,1477,0,697,1477,0,105,105,0,0,0],[19,1,770,1209,0,770,1209,0,105,105,0,0,0],[19,1,770,1336,0,770,1336,0,105,105,0,0,0],[19,1,770,1477,0,770,1477,0,105,105,0,0,0],[19,1,852,1209,0,852,1209,0,105,105,0,0,0],[19,1,852,1336,0,852,1336,0,105,105,0,0,0],[19,1,852,1477,0,852,1477,0,105,105,0,0,0],[19,1,941,1209,0,941,1209,0,105,105,0,0,0],[19,1,941,1477,0,941,1477,0,105,105,0,0,0],[25,9,1500,3000,0,1500,3000,0,170,30,0,0,0],[50,8,300,900,2000,300,900,2000,0,0,0,23,204],[106,4,300,650,2300,750,1200,2500,150,90,40,0,0]],"voices":[["Hombre",128,64,0],["Mujer",150,118,0],["Niño",170,156,0],["Gigante",100,40,0],["Robot",128,64,2],["Susurro",138,64,3],["Alien",188,96,0],["SpeakJet",128,56,4]],"sine":[0,3,6,9,12,16,19,22,25,28,31,34,37,40,43,46,49,51,54,57,60,63,65,68,71,73,76,78,81,83,85,88,90,92,94,96,98,100,102,104,106,107,109,111,112,113,115,116,117,118,120,121,122,122,123,124,125,125,126,126,126,127,127,127,127,127,127,127,126,126,126,125,125,124,123,122,122,121,120,118,117,116,115,113,112,111,109,107,106,104,102,100,98,96,94,92,90,88,85,83,81,78,76,73,71,68,65,63,60,57,54,51,49,46,43,40,37,34,31,28,25,22,19,16,12,9,6,3,0,-3,-6,-9,-12,-16,-19,-22,-25,-28,-31,-34,-37,-40,-43,-46,-49,-51,-54,-57,-60,-63,-65,-68,-71,-73,-76,-78,-81,-83,-85,-88,-90,-92,-94,-96,-98,-100,-102,-104,-106,-107,-109,-111,-112,-113,-115,-116,-117,-118,-120,-121,-122,-122,-123,-124,-125,-125,-126,-126,-126,-127,-127,-127,-127,-127,-127,-127,-126,-126,-126,-125,-125,-124,-123,-122,-122,-121,-120,-118,-117,-116,-115,-113,-112,-111,-109,-107,-106,-104,-102,-100,-98,-96,-94,-92,-90,-88,-85,-83,-81,-78,-76,-73,-71,-68,-65,-63,-60,-57,-54,-51,-49,-46,-43,-40,-37,-34,-31,-28,-25,-22,-19,-16,-12,-9,-6,-3],"win":[0,0,1,1,2,4,5,7,10,12,15,18,21,25,28,32,36,41,45,50,55,60,65,70,76,81,87,92,98,104,109,115,121,127,132,138,143,149,154,160,165,170,175,179,184,188,193,197,201,204,208,211,214,216,219,221,223,225,226,227,228,228,229,229,229,228,228,227,227,226,226,226,225,225,224,224,224,223,223,222,222,222,221,221,220,220,220,219,219,218,218,218,217,217,216,216,216,215,215,215,214,214,213,213,213,212,212,211,211,211,210,210,209,209,209,208,208,207,207,207,206,206,206,205,205,204,204,204,203,203,202,202,202,201,201,201,200,200,199,199,199,198,198,197,197,197,196,196,196,195,195,194,194,194,193,193,193,192,192,191,191,191,190,190,190,189,189,188,188,188,187,187,187,186,186,185,185,185,184,184,184,183,183,182,182,182,181,181,181,180,180,180,179,179,178,178,178,177,177,177,176,176,176,175,175,174,174,174,173,173,173,172,172,172,171,171,170,170,170,169,169,169,168,168,168,167,167,167,166,166,165,165,165,164,164,164,163,163,163,162,162,162,161,161,161,160,160,159,159,159,158,158,158,157,157,157,156,156,156,155,155,155,154,154,154,153,153,153,152,152,152,151,151,151,150,150,150,149,149,148,148,148,147,147,147,146,146,146,145,145,145,144,144,144,143,143,143,142,142,142,141,141,141,140,140,140,139,139,139,138,138,138,137,137,137,136,136,136,136,135,135,135,134,134,134,133,133,133,132,132,132,131,131,131,130,130,130,129,129,129,128,128,128,127,127,127,127,126,126,126,125,125,125,124,124,124,123,123,123,122,122,122,121,121,121,121,120,120,120,119,119,119,118,118,118,117,117,117,117,116,116,116,115,115,115,114,114,114,113,113,113,113,112,112,112,111,111,111,110,110,110,110,109,109,109,108,108,108,107,107,107,107,106,106,106,105,105,105,105,104,104,104,103,103,103,102,102,102,102,101,101,101,100,100,100,100,99,99,99,98,98,98,98,97,97,97,96,96,96,96,95,95,95,94,94,94,94,93,93,93,93,92,92,92,91,91,91,91,90,90,90,89,89,89,89,88,88,88,88,87,87,87,86,86,86,86,85,85,85,85,84,84,84,84,83,83,83,82,82,82,82,81,81,81,81,80,80,80,80,79,79,79,78,78,78,78,77,77,77,77,76,76,76,76,75,75,75,75,74,74,74,74,73,73,73,73,72,72,72,72,71,71,71,71,70,70,70,70,69,69,69,69,68,68,68,68,67,67,67,67,66,66,66,66,65,65,65,65,64,64,64,64,63,63,63,63,63,62,62,62,62,61,61,61,61,60,60,60,60,59,59,59,59,59,58,58,58,58,57,57,57,57,57,56,56,56,56,55,55,55,55,54,54,54,54,54,53,53,53,53,52,52,52,52,52,51,51,51,51,50,50,50,50,50,49,49,49,49,49,48,48,48,48,47,47,47,47,47,46,46,46,46,46,45,45,45,45,45,44,44,44,44,44,43,43,43,43,43,42,42,42,42,42,41,41,41,41,41,40,40,40,40,40,39,39,39,39,39,38,38,38,38,38,37,37,37,37,37,36,36,36,36,36,35,35,35,35,35,35,34,34,34,34,34,33,33,33,33,33,33,32,32,32,32,32,31,31,31,31,31,31,30,30,30,30,30,30,29,29,29,29,29,28,28,28,28,28,28,27,27,27,27,27,27,26,26,26,26,26,26,25,25,25,25,25,25,24,24,24,24,24,24,24,23,23,23,23,23,23,22,22,22,22,22,22,21,21,21,21,21,21,21,20,20,20,20,20,20,20,19,19,19,19,19,19,19,18,18,18,18,18,18,18,17,17,17,17,17,17,17,16,16,16,16,16,16,16,15,15,15,15,15,15,15,15,14,14,14,14,14,14,14,14,13,13,13,13,13,13,13,13,12,12,12,12,12,12,12,12,11,11,11,11,11,11,11,11,11,10,10,10,10,10,10,10,10,10,9,9,9,9,9,9,9,9,9,8,8,8,8,8,8,8,8,8,8,7,7,7,7,7,7,7,7,7,7,6,6,6,6,6,6,6,6,6,6,6,5,5,5,5,5,5,5,5,5,5,5,5,4,4,4,4,4,4,4,4,4,4,4,4,4,3,3,3,3,3,3,3,3,3,3,3,3,3,3,3,2,2,2,2,2,2,2,2,2,2,2,2,2,2,2,2,2,2,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0],"exp2":[32768,32857,32946,33035,33125,33215,33305,33395,33486,33576,33667,33759,33850,33942,34034,34126,34219,34312,34405,34498,34591,34685,34779,34874,34968,35063,35158,35253,35349,35445,35541,35637,35734,35831,35928,36025,36123,36221,36319,36417,36516,36615,36715,36814,36914,37014,37114,37215,37316,37417,37518,37620,37722,37824,37927,38030,38133,38236,38340,38444,38548,38653,38757,38863,38968,39074,39180,39286,39392,39499,39606,39714,39821,39929,40037,40146,40255,40364,40473,40583,40693,40804,40914,41025,41136,41248,41360,41472,41584,41697,41810,41923,42037,42151,42265,42380,42495,42610,42726,42841,42958,43074,43191,43308,43425,43543,43661,43780,43898,44017,44137,44256,44376,44497,44617,44738,44859,44981,45103,45225,45348,45471,45594,45718,45842,45966,46091,46216,46341,46467,46593,46719,46846,46973,47100,47228,47356,47484,47613,47742,47871,48001,48131,48262,48393,48524,48655,48787,48920,49052,49185,49319,49452,49586,49721,49856,49991,50126,50262,50399,50535,50672,50810,50947,51085,51224,51363,51502,51642,51782,51922,52063,52204,52346,52488,52630,52773,52916,53059,53203,53347,53492,53637,53782,53928,54074,54221,54368,54515,54663,54811,54960,55109,55258,55408,55558,55709,55860,56012,56163,56316,56468,56622,56775,56929,57083,57238,57393,57549,57705,57861,58018,58176,58333,58491,58650,58809,58968,59128,59289,59449,59611,59772,59934,60097,60260,60423,60587,60751,60916,61081,61247,61413,61579,61746,61914,62081,62250,62419,62588,62757,62928,63098,63269,63441,63613,63785,63958,64132,64306,64480,64655,64830,65006,65182,65359,65535],"ftab":[445,454,463,472,482,492,502,512,523,533,544,555,566,578,590,602,614,627,639,652,666,679,693,707,722,736,751,767,782,798,814,831,848,865,883,901,919,938,957,977,996,1017,1037,1059,1080,1102,1125,1148,1171,1195,1219,1244,1269,1295,1322,1348,1376,1404,1433,1462,1492,1522,1553,1585,1617,1650,1683,1718,1753,1788,1825,1862,1900,1939,1978,2018,2060,2102,2144,2188,2233,2278,2325,2372,2420,2469,2520,2571,2623,2677,2731,2787,2844,2902,2961,3021,3083,3146,3210,3275,3342,3410,3479,3550,3622,3696,3772,3848,3927,4007,4088,4172,4257,4343,4432,4522,4614,4708,4804,4902,5002,5103,5207,5313,5422,5532,5645,5760,5877,5996,6119,6243,6370,6500,6632,6767,6905,7045,7189,7335,7484,7637,7792,7951,8113,8278,8446,8618,8793,8972,9155,9341,9531,9725,9922,10124,10330,10540,10754,10973,11196,11423,11655,11892,12134,12380,12632,12888,13150,13417,13689,13967,14251,14540,14835,15136,15443,15756,16075,16401,16733,17072,17418,17771,18131,18498,18872,19254,19643,20040,20445,20858,21279,21709,22147,22594,23049,23514,23988,24471,24963,25465,25977,26499,27031,27574,28127,28691,29266,29852,30449,31057,31678,32310,32954,33610,34279,34961,35655,36362,37083,37817,38565,39326,40102,40892,41696,42514,43348,44196,45060,45939,46833,47743,48669,49611,50569,51543,52534,53541,54564,55605,56662,57736,58827,59935,61060,62202,63361,64538,64880,64880,64880,64880,64880,64880],"damp":[250,247,243,240,237,234,231,227,224,221,218,216,213,210,207,204,201,199,196,193,191,188,186,183,181,178,176,174,171,169,167,165,162,160,158,156,154,152,150,148,146,144,142,140,138,136,134,133,131,129,127,126,124,122,121,119,117,116,114,113,111,110,108,107,105,104,103,101,100,99,97,96,95,93,92,91,90,88,87,86,85,84,83,82,80,79,78,77,76,75,74,73,72,71,70,69,68,68,67,66,65,64,63,62,61,61,60,59,58,57,57,56,55,54,54,53,52,52,51,50,49,49,48,48,47,46,46,45,44,44,43,43,42,42,41,40,40,39,39,38,38,37,37,36,36,35,35,34,34,33,33,33,32,32,31,31,30,30,30,29,29,28,28,28,27,27,27,26,26,26,25,25,25,24,24,24,23,23,23,22,22,22,21,21,21,21,20,20,20,19,19,19,19,18,18,18,18,18,17,17,17,17,16,16,16,16,16,15,15,15,15,14,14,14,14,14,14,13,13,13,13,13,12,12,12,12,12,12,12,11,11,11,11,11,11,10,10,10,10,10,10,10,10,9,9,9,9,9,9,9,9,8,8,8,8,8],"baseQ8":30199,"defaultImage":[83,74,1,4,74,0,254,0,14,137,32,146,136,255,188,14,137,7,128,33,139,142,33,140,14,137,32,169,139,32,146,137,33,199,136,176,32,146,14,136,141,32,191,131,255,14,139,32,142,137,33,175,14,137,188,33,191,176,14,131,187,33,195,7,147,14,136,32,192,176,137,255,171,145,128,198,33,174,148,134,140,255],"defaultText":["hola","soy un módulo parlante","uno dos tres cuatro","[BO LE IY PE] [DE RR UX MM]"]};
+  const VOICES = T.voices.map(v => v[0]);
+  const MODES = ["Frase", "Palabra", "Sílaba", "Repetir"];
+  const i8 = v => (v << 24) >> 24;
+  const sat8 = v => v > 127 ? 127 : v < -127 ? -127 : v;
+  const amp8 = (s, g) => i8((s * g) >> 8);
+  const mul8 = (a, b) => Math.floor(a * b / 256);
+  const mul16 = (a, b) => Math.floor(a * b / 65536);
+  const satAdd = (a, b) => { const r = a + b; return r > 32767 || r < -32768 ? (b < 0 ? -32767 : 32767) : r; };
+  const satSub = (a, b) => { const r = a - b; return r > 32767 || r < -32768 ? (b < 0 ? 32767 : -32767) : r; };
+  const hasArg = c => c >= 20 && c <= 30 && c !== 27;
+  const SILENT = () => ({dur: 0, flags: 0, f1: 0, f2: 0, f3: 0, g1: 0, g2: 0, g3: 0, a1: 0, a2: 0, a3: 0, noiseF: 0, noiseA: 0});
+
+  function create(image) {
+    const s = {
+      tc: {pitch: 512, voice: 40, cutoff: 1023, res: 150, speed: 128, tract: 128, intonation: 128, volume: 255, fmode: 0, voct: 0},
+      p: {pitch: 420, f1: 2097, f2: 4824, f3: 10234, noise: 0, a1: 0, a2: 0, a3: 0, noiseA: 0, exc: 0, damp: 200, inGain: 230, vol: 255, fmode: 0, bypass: 1, coef: 30000},
+      phPitch: 0, ph1: 0, ph2: 0, ph3: 0, phNoise: 0, lfsr: 0xACE1, fLp: 0, fBp: 0, noiseLp: 0, tickCount: 0, rA: [0, 0, 0, 0],
+      image: null, starts: [], count: 0, playing: 0, hasCursor: 0, next: 0, selected: 0, unitStop: 0, cursor: 0, ret: 0,
+      left: 0, total: 0, closure: 0, spoken: 0, cur: SILENT(),
+      lengthNext: 16, stressNext: 0, softNext: 0, repeatNext: 0, repeatLeft: 0, repeatCode: 0, stressNow: 0, softNow: 0,
+      cmdVolume: 96, cmdSpeed: 114, cmdPitch: 88, cmdBend: 5,
+      curF: [500, 1500, 2500], curA: [0, 0, 0], curNoiseA: 0, curNoiseF: 3000, voiceType: 0, vibrato: 0, code: 0
+    };
+    load(s, image || T.defaultImage);
+    return s;
+  }
+
+  const byte = (s, a) => a < s.image.length ? s.image[a] : 255;
+  function valid(img) {
+    if (img[0] !== 83 || img[1] !== 74 || img[2] !== 1) return false;
+    const n = img[3], len = img[4] | img[5] << 8;
+    if (n === 0 || n > 16 || len === 0 || len > 1016 - 8) return false;
+    let sum = 0;
+    for (let i = 0; i < len; i++) sum = (sum + (img[8 + i] === undefined ? 255 : img[8 + i])) & 255;
+    return sum === img[6];
+  }
+  function load(s, image) {
+    s.image = valid(image) ? image : T.defaultImage;
+    const n = byte(s, 3), end = 8 + (byte(s, 4) | byte(s, 5) << 8);
+    let a = 8;
+    s.starts = []; s.count = 0;
+    while (s.count < n && a < end) {
+      s.starts.push(a); s.count++;
+      while (a < end) { const c = byte(s, a++); if (c === 255) break; if (hasArg(c)) a++; }
+    }
+    s.next = 0; s.selected = 0; stop(s);
+  }
+
+  const resetCommands = s => { s.cmdVolume = 96; s.cmdSpeed = 114; s.cmdPitch = 88; s.cmdBend = 5; };
+  function startPhrase(s, p) {
+    if (!s.count) return;
+    if (p >= s.count) p = 0;
+    s.cursor = s.starts[p]; s.next = (p + 1) % s.count; s.current = p;
+    s.playing = 1; s.hasCursor = 1;
+    s.left = 0; s.spoken = 0; s.ret = 0; s.repeatLeft = 0;
+    s.lengthNext = 16; s.stressNext = 0; s.softNext = 0; s.repeatNext = 0;
+    resetCommands(s);
+  }
+  function skipUnit(s) {
+    for (let g = 0; g < 1016; g++) {
+      const c = byte(s, s.cursor);
+      if (c === 255) { s.hasCursor = 0; return; }
+      s.cursor++;
+      if (c === 33 || (c === 32 && s.unitStop === 32)) return;
+      if (hasArg(c)) s.cursor++;
+    }
+  }
+  function trigger(s, mode) {
+    if (!s.count) return;
+    if (mode === 0) { s.unitStop = 0; startPhrase(s, s.next); }
+    else if (mode === 3) { s.unitStop = 0; startPhrase(s, s.selected); }
+    else {
+      if (s.playing && s.unitStop) skipUnit(s);
+      s.unitStop = mode === 1 ? 33 : 32;
+      if (!s.hasCursor) startPhrase(s, s.next);
+      s.playing = 1; s.left = 0; s.repeatLeft = 0;
+    }
+  }
+  function say(s, k) { if (k >= s.count) return; s.selected = k; s.unitStop = 0; startPhrase(s, k); }
+  function stop(s) { s.playing = 0; s.hasCursor = 0; s.left = 0; }
+  function reset(s) { stop(s); s.next = 0; s.selected = 0; }
+
+  function scaleDuration(s, frames) {
+    const factor = 128 - ((s.tc.speed * 96) >> 8);
+    let n = ((frames * factor) >> 6) & 0xFFFF;
+    n = Math.floor(n * 114 / (s.cmdSpeed < 20 ? 20 : s.cmdSpeed)) & 0xFFFF;
+    return n || 1;
+  }
+  function silence(s, frames) {
+    s.cur = SILENT(); s.code = 0;
+    s.total = s.left = scaleDuration(s, frames);
+    s.closure = 0; s.stressNow = 0; s.softNow = 0;
+  }
+  function beginSound(s, code) {
+    const r = T.sounds[code - 128];
+    s.cur = {dur: r[0], flags: r[1], f1: r[2], f2: r[3], f3: r[4], g1: r[5], g2: r[6], g3: r[7], a1: r[8], a2: r[9], a3: r[10], noiseF: r[11], noiseA: r[12]};
+    s.code = code;
+    let frames = (s.cur.dur * s.lengthNext) >> 4;
+    if (s.stressNext) frames += frames >> 2;
+    s.total = s.left = scaleDuration(s, frames || 1);
+    s.closure = (s.cur.flags & 2) ? s.total >> 1 : 0;
+    s.stressNow = s.stressNext; s.softNow = s.softNext;
+    s.lengthNext = 16; s.stressNext = 0; s.softNext = 0;
+  }
+  function loadNext(s) {
+    const PAUSE = [0, 20, 40, 140, 6, 12, 18];
+    if (s.repeatLeft) { s.repeatLeft--; beginSound(s, s.repeatCode); return; }
+    for (let g = 0; g < 32; g++) {
+      const c = byte(s, s.cursor++);
+      if (c === 255) {
+        if (s.ret) { s.cursor = s.ret; s.ret = 0; continue; }
+        s.playing = 0; s.hasCursor = 0; return;
+      }
+      if (c === 32 || c === 33) {
+        if (s.unitStop && (c === 33 || s.unitStop === 32)) { s.playing = 0; if (byte(s, s.cursor) === 255) s.hasCursor = 0; return; }
+        continue;
+      }
+      if (c <= 6) { if (PAUSE[c]) { silence(s, PAUSE[c]); return; } continue; }
+      let arg = 0;
+      if (hasArg(c)) arg = byte(s, s.cursor++);
+      if (c >= 128) {
+        if (s.repeatNext > 1) { s.repeatLeft = s.repeatNext - 1; s.repeatCode = c; }
+        s.repeatNext = 0;
+        beginSound(s, c);
+        return;
+      }
+      if (c === 7) s.lengthNext = 8;
+      else if (c === 8) s.lengthNext = 24;
+      else if (c === 14) s.stressNext = 1;
+      else if (c === 15 || c === 18) s.softNext = 1;
+      else if (c === 16) { s.playing = 0; return; }
+      else if (c === 20) s.cmdVolume = Math.min(arg, 127);
+      else if (c === 21) s.cmdSpeed = Math.min(arg, 127);
+      else if (c === 22) s.cmdPitch = arg;
+      else if (c === 23) s.cmdBend = arg & 15;
+      else if (c === 26) s.repeatNext = arg;
+      else if (c === 28) { if (arg < s.count && !s.ret) { s.ret = s.cursor; s.cursor = s.starts[arg]; } }
+      else if (c === 29) { if (arg < s.count) s.cursor = s.starts[arg]; }
+      else if (c === 30) { if (arg) { silence(s, arg * 2); return; } }
+      else if (c === 31) resetCommands(s);
+    }
+    silence(s, 1);
+  }
+  const formantInc = (hz, scale) => Math.min(30000, Math.floor(((hz * scale) >> 7) * 4832 / 1024));
+
+  function frame(s) {
+    if (s.playing && !s.left) loadNext(s);
+    const tc = s.tc, c = s.cur;
+    const f = s.curF.slice(), a = [0, 0, 0];
+    let noiseA = 0, tone = 0, active = 0;
+    if (s.playing && s.left) {
+      active = 1;
+      const t = s.total - s.left;
+      s.left--;
+      if (s.spoken < 400) s.spoken++;
+      if (c.a1 || c.noiseA) {
+        f[0] = c.f1; f[1] = c.f2; f[2] = c.f3;
+        if (c.flags & 4) {
+          let k = (Math.floor(t * 256 / s.total) - 77) * 2;
+          k = Math.max(0, Math.min(256, k));
+          f[0] += ((c.g1 - c.f1) * k) >> 8; f[1] += ((c.g2 - c.f2) * k) >> 8; f[2] += ((c.g3 - c.f3) * k) >> 8;
+        }
+        a[0] = c.a1; a[1] = c.a2; a[2] = c.a3;
+        noiseA = c.noiseA;
+        if (c.noiseA) s.curNoiseF = c.noiseF * 40;
+        if (t < s.closure) { noiseA = 0; if (a[0]) { a[0] = 45; a[1] = 0; a[2] = 0; f[0] = 220; } }
+        if (c.flags & 8) {
+          const level = Math.floor((s.total - t) * 256 / s.total);
+          for (let i = 0; i < 3; i++) a[i] = (a[i] * level) >> 8;
+          noiseA = (noiseA * level) >> 8;
+        }
+        for (let i = 0; i < 3; i++) {
+          if (s.stressNow) a[i] += a[i] >> 3;
+          if (s.softNow) a[i] -= a[i] >> 2;
+          if (a[i] > 255) a[i] = 255;
+        }
+        if (s.softNow) noiseA -= noiseA >> 2;
+        tone = c.flags & 1;
+      }
+    }
+    for (let i = 0; i < 3; i++) {
+      if (tone) { s.curF[i] = f[i]; s.curA[i] = a[i]; }
+      else { s.curF[i] += (f[i] - s.curF[i]) >> 1; s.curA[i] += (a[i] - s.curA[i]) >> 1; }
+      if (!active && s.curA[i] < 3) s.curA[i] = 0;
+    }
+    if (noiseA > s.curNoiseA) s.curNoiseA = noiseA; else s.curNoiseA += (noiseA - s.curNoiseA) >> 1;
+    if (!active && s.curNoiseA < 3) s.curNoiseA = 0;
+
+    const centre = s.voiceType * 128 + 64;
+    if (tc.voice > centre + 72 || tc.voice < centre - 72) s.voiceType = tc.voice >> 7;
+    const [, formant, pitchMul, excitation] = T.voices[s.voiceType];
+    const tract = 96 + (tc.tract >> 2);
+    let scale = (formant * tract) >> 7;
+    scale = Math.floor(scale * (128 + (s.cmdBend - 5) * 4) / 128) & 0xFFFF;
+    if (tone) scale = 128; else if (scale > 255) scale = 255;
+
+    let units = tc.voct ? (tc.pitch - 512) * 10 + 2048 : tc.pitch < 512 ? 1024 + tc.pitch * 2 : tc.pitch * 4;
+    units = Math.max(1024, Math.min(5120, units));
+    const octave = units >> 10, frac = units & 1023, i = frac >> 2;
+    const lo = T.exp2[i], m = lo + (((T.exp2[i + 1] - lo) * (frac & 3)) >> 2);
+    let pitch = Math.floor((Math.floor(T.baseQ8 * m / 32768) * Math.pow(2, octave)) / 256);
+    pitch = Math.floor(pitch * pitchMul / 64);
+    pitch = Math.floor(pitch * (s.cmdPitch || 1) / 88);
+    s.vibrato = (s.vibrato + 1) & 255;
+    let bend = 256;
+    if (excitation !== 2 && excitation !== 4) {
+      bend -= Math.floor(s.spoken * tc.intonation / 2048);
+      if (s.stressNow && active) bend += tc.intonation >> 3;
+    }
+    if (s.voiceType === 6) { const v = s.vibrato & 15; bend += ((v < 8 ? v : 15 - v) - 4) * 6; }
+    pitch = Math.floor(pitch * bend / 256);
+    pitch = Math.max(100, Math.min(4200, pitch));
+
+    const volume = Math.min(255, Math.floor(tc.volume * s.cmdVolume / 96));
+    const raw = tc.cutoff >> 2, res = tc.res >> 2;
+    const cut = tc.fmode === 0 ? 128 + (raw >> 1) : tc.fmode === 1 ? 128 + (raw >> 2) : (raw * 170) >> 8;
+    Object.assign(s.p, {
+      pitch, f1: formantInc(s.curF[0], scale), f2: formantInc(s.curF[1], scale), f3: formantInc(s.curF[2], scale),
+      noise: formantInc(s.curNoiseF, 128), a1: s.curA[0] & 255, a2: s.curA[1] & 255, a3: s.curA[2] & 255,
+      noiseA: Math.min(255, s.curNoiseA), exc: tone ? 1 : excitation, coef: T.ftab[cut], damp: T.damp[res],
+      inGain: 255 - ((res * 3) >> 2), vol: volume, fmode: tc.fmode, bypass: (tc.fmode === 0 && cut >= 250) ? 1 : 0
+    });
+  }
+
+  /* un tick de la ISR de audio: devuelve el valor de 12 bits del DAC */
+  function tick(s) {
+    const p = s.p, sine = T.sine, rA = s.rA;
+    const ramp = (v, t, up, down) => v < t ? (t - v > up ? v + up : t) : v > t ? (v - t > down ? v - down : t) : v;
+    s.tickCount = (s.tickCount + 1) & 255;
+    const slot = s.tickCount & 3;
+    if (slot === 2) { rA[0] = ramp(rA[0], p.a1, 4, 4); rA[1] = ramp(rA[1], p.a2, 4, 4); }
+    else if (slot === 3) { rA[2] = ramp(rA[2], p.a3, 4, 4); rA[3] = ramp(rA[3], p.noiseA, 32, 4); }
+    let r = s.lfsr;
+    r ^= (r << 7) & 0xFFFF; r ^= r >> 9; r ^= (r << 8) & 0xFFFF;
+    s.lfsr = r;
+    const exc = p.exc, before = s.phPitch;
+    s.phPitch = (s.phPitch + p.pitch) & 0xFFFF;
+    let restart = s.phPitch < before;
+    if (exc === 1) restart = false; else if (exc === 3) restart = (r >> 8) < 24;
+    if (restart) { s.ph1 = 0; s.ph2 = 0; s.ph3 = 0; }
+    else { s.ph1 = (s.ph1 + p.f1) & 0xFFFF; s.ph2 = (s.ph2 + p.f2) & 0xFFFF; s.ph3 = (s.ph3 + p.f3) & 0xFFFF; }
+    const t = s.phPitch >> 8;
+    const w = exc === 0 ? T.win[s.phPitch >> 6] : exc === 2 ? (t < 128 ? 220 : 0) : exc === 4 ? (t < 128 ? (t << 1) & 255 : ((255 - t) << 1) & 255) : exc === 3 ? 170 : 255;
+    const sum = ((T.sine9[s.ph1 >> 7] * rA[0]) >> 1) + ((T.sine9[s.ph2 >> 7] * rA[1]) >> 1) + ((T.sine9[s.ph3 >> 7] * rA[2]) >> 1);
+    const voiced = mul8(sum, w);
+    s.noiseLp = i8(s.noiseLp - (s.noiseLp >> 2) + (i8(r) >> 2));
+    s.phNoise = (s.phNoise + p.noise) & 0xFFFF;
+    const band = sat8((s.noiseLp * sine[s.phNoise >> 8]) >> 6);
+    const x = satAdd(voiced, (band * rA[3]) >> 1);
+    const inp = mul8(x, p.inGain) >> 2, k = p.coef;
+    let lp = s.fLp, bp = s.fBp, hp = 0;
+    for (let i = 0; i < 2; i++) {
+      lp = satAdd(lp, mul16(bp, k));
+      hp = satSub(satSub(inp, lp), mul8(bp, p.damp));
+      bp = satAdd(bp, mul16(hp, k));
+    }
+    s.fLp = lp; s.fBp = bp;
+    const y = p.bypass ? x >> 2 : p.fmode === 0 ? lp : p.fmode === 1 ? bp : hp;
+    const out = (mul8(y, p.vol) >> 1) + 2048;
+    return out < 0 ? 0 : out > 4095 ? 4095 : out;
+  }
+  return {create, load, trigger, say, stop, reset, frame, tick, valid, hasArg, T, VOICES, MODES, RATE: T.FS};
+})();
+
+/* ============ Texto en español -> códigos SpeakJet ============ */
+const SJTEXT = (() => {
+  const NAMES = {};
+  const add = (start, list) => list.split(" ").forEach((n, i) => { NAMES[n] = start + i; });
+  add(128, "IY IH EY EH AY AX UX OH AW OW UH UW MM NE NO NGE NGO LE LO WW RR IYRR EYRR AXRR AWRR OWRR EYIY OHIY OWIY OHIH IYEH EHLL IYUW AXUW IHWW AYWW OWWW JH VV ZZ ZH DH BE BO EB OB DE DO ED OD GE GO EG OG CH HE HO WH FF SE SO SH TH TT TU TS KE KO EK OK PE PO");
+  NAMES.EHLE = 159;
+  for (let i = 0; i < 10; i++) { NAMES["R" + i] = 200 + i; NAMES["A" + i] = 210 + i; NAMES["B" + i] = 220 + i; NAMES["C" + i] = 230 + i; NAMES["DTMF" + i] = 240 + i; }
+  Object.assign(NAMES, {DTMFSTAR: 250, DTMFHASH: 251, M0: 252, M1: 253, M2: 254});
+  for (let i = 0; i <= 6; i++) NAMES["P" + i] = i;
+  Object.assign(NAMES, {FAST: 7, SLOW: 8, STRESS: 14, RELAX: 15, WAIT: 16, SOFT: 18});
+  // comandos con un argumento
+  const ARG = {VOLUME: 20, SPEED: 21, PITCH: 22, BEND: 23, REPEAT: 26, CALL: 28, GOTO: 29, DELAY: 30};
+  Object.assign(NAMES, {RESET: 31});
+  const SYL = 32, WORD = 33;                    // extensión del emulador (códigos reservados en el SpeakJet)
+
+  const UNITS = ["cero", "uno", "dos", "tres", "cuatro", "cinco", "seis", "siete", "ocho", "nueve", "diez", "once", "doce", "trece", "catorce", "quince",
+    "dieciséis", "diecisiete", "dieciocho", "diecinueve", "veinte", "veintiuno", "veintidós", "veintitrés", "veinticuatro", "veinticinco", "veintiséis", "veintisiete", "veintiocho", "veintinueve"];
+  const TENS = ["", "", "", "treinta", "cuarenta", "cincuenta", "sesenta", "setenta", "ochenta", "noventa"];
+  const HUNDREDS = ["", "ciento", "doscientos", "trescientos", "cuatrocientos", "quinientos", "seiscientos", "setecientos", "ochocientos", "novecientos"];
+  function numberWords(n) {
+    if (n < 30) return UNITS[n];
+    if (n < 100) return TENS[Math.floor(n / 10)] + (n % 10 ? " y " + UNITS[n % 10] : "");
+    if (n === 100) return "cien";
+    if (n < 1000) return HUNDREDS[Math.floor(n / 100)] + (n % 100 ? " " + numberWords(n % 100) : "");
+    if (n < 1000000) { const t = Math.floor(n / 1000); return (t === 1 ? "" : numberWords(t) + " ") + "mil" + (n % 1000 ? " " + numberWords(n % 1000) : ""); }
+    return String(n).split("").map(d => UNITS[+d]).join(" ");
+  }
+
+  const VOWELS = "aeiouáéíóúü", STRONG = "aeoáéó", ACCENTED = "áéíóú";
+  const plain = c => ({á: "a", é: "e", í: "i", ó: "o", ú: "u", ü: "u"}[c] || c);
+  const UNSTRESSED = new Set("a al ante con de del el en es la las le les lo los me mi mis ni no o para por que se sin su sus te tu tus un una y".split(" "));
+  UNSTRESSED.delete("no");
+
+  /* divide una palabra en unidades de sonido: {k: sonido, v: es vocal, acc: tilde, ch: letra} */
+  function units(word, theta) {
+    const u = [], n = word.length;
+    for (let i = 0; i < n; i++) {
+      const c = word[i], d = word[i + 1] || "", e = word[i + 2] || "", prev = word[i - 1] || "";
+      const C = k => u.push({k: k, v: false});
+      if (c === "y" && (d === "" || !VOWELS.includes(d))) u.push({k: "i", v: true, acc: false, ch: "i"});
+      else if (VOWELS.includes(c)) u.push({k: plain(c), v: true, acc: ACCENTED.includes(c), ch: c});
+      else if (c === "c" && d === "h") { C("CH"); i++; }
+      else if (c === "c") C("eiéí".includes(d) && d ? (theta ? "TH" : "S") : "K");
+      else if (c === "q") { C("K"); if (d === "u") i++; }
+      else if (c === "g" && d === "u" && e && "eiéí".includes(e)) { C("G"); i++; }
+      else if (c === "g") C(d && "eiéí".includes(d) ? "J" : "G");
+      else if (c === "l" && d === "l") { C("Y"); i++; }
+      else if (c === "r" && d === "r") { C("RR"); i++; }
+      else if (c === "r") C(i === 0 || "nls".includes(prev) ? "RR" : "R");
+      else if (c === "x") { if (/^m[eé]xic/.test(word)) C("J"); else { C("K"); C("S"); } }
+      else if (c === "z") C(theta ? "TH" : "S");
+      else {
+        const map = {b: "B", v: "B", d: "D", f: "F", j: "J", k: "K", l: "L", m: "M", n: "N", "ñ": "NY", p: "P", s: "S", t: "T", w: "W", y: "Y"};
+        if (map[c]) C(map[c]);            // la h muda y cualquier otro signo se ignoran
+      }
+    }
+    return u;
+  }
+
+  /* sílabas: grupos de unidades; marca el núcleo y los sonidos débiles de los diptongos */
+  function syllables(u) {
+    const nuclei = [];
+    for (let i = 0; i < u.length; i++) {
+      if (!u[i].v) continue;
+      let j = i;
+      while (j + 1 < u.length && u[j + 1].v) {
+        const a = u[j], b = u[j + 1];
+        const hiatus = (STRONG.includes(a.k) && STRONG.includes(b.k)) || (a.acc && "iu".includes(a.k)) || (b.acc && "iu".includes(b.k));
+        if (hiatus) break;
+        j++;
+      }
+      let main = i;
+      for (let k = i; k <= j; k++) if ("aeo".includes(u[k].k)) { main = k; break; } else main = j;
+      for (let k = i; k <= j; k++) if (k !== main) u[k].glide = k < main ? "on" : "off";
+      nuclei.push({from: i, to: j, main: main});
+      i = j;
+    }
+    if (!nuclei.length) return {list: [u], nuclei: []};
+    const onsets = ["P", "B", "T", "D", "K", "G", "F"];
+    const starts = [0];
+    for (let s = 1; s < nuclei.length; s++) {
+      const a = nuclei[s - 1].to + 1, b = nuclei[s].from, count = b - a;
+      let cut = b;
+      if (count === 1) cut = a;
+      else if (count >= 2) cut = (onsets.includes(u[b - 2].k) && ["R", "L"].includes(u[b - 1].k)) ? b - 2 : b - 1;
+      starts.push(cut);
+    }
+    return {list: starts.map((s, i) => u.slice(s, i + 1 < starts.length ? starts[i + 1] : u.length)), nuclei: nuclei};
+  }
+
+  function stressIndex(word, syl) {
+    const n = syl.list.length;
+    for (let i = 0; i < n; i++) if (syl.list[i].some(x => x.acc)) return i;
+    if (n === 1) return UNSTRESSED.has(word) ? -1 : 0;
+    return /[aeiouns]$/.test(word) ? n - 2 : n - 1;
+  }
+
+  function wordCodes(word, theta) {
+    const u = units(word, theta);
+    if (!u.length) return [];
+    const syl = syllables(u), stressed = stressIndex(word, syl), N = NAMES, out = [];
+    u.forEach((x, i) => { x.i = i; });
+    const nextVowel = i => { for (let k = i + 1; k < u.length; k++) if (u[k].v) return u[k].k; return "a"; };
+    const prevVowel = i => { for (let k = i - 1; k >= 0; k--) if (u[k].v) return u[k].k; return "a"; };
+    syl.list.forEach((s, si) => {
+      if (si) out.push(SYL);
+      s.forEach(x => {
+        const i = x.i;
+        const front = "ei".includes(x.v ? x.k : (i + 1 < u.length ? nextVowel(i) : prevVowel(i)));
+        if (x.v) {
+          if (x.glide) {
+            if (x.k === "u") out.push(N.FAST, N.WW);
+            else if (x.k === "i") out.push(N.FAST, N.IY);
+            else out.push(N.FAST, {a: N.AW, e: N.EH, o: N.OW}[x.k]);
+          } else {
+            if (si === stressed) out.push(N.STRESS);
+            out.push({a: N.AW, e: N.EH, i: N.IY, o: N.OW, u: N.UW}[x.k]);
+          }
+          return;
+        }
+        const between = i > 0 && u[i - 1].v && i + 1 < u.length && u[i + 1].v;
+        switch (x.k) {
+          case "B": out.push(front ? N.BE : N.BO); break;
+          case "D": out.push(between ? N.DH : front ? N.DE : N.DO); break;
+          case "G": out.push(front ? N.GE : N.GO); break;
+          case "K": out.push(front ? N.KE : N.KO); break;
+          case "P": out.push(front ? N.PE : N.PO); break;
+          case "T": out.push(front ? N.TT : N.TU); break;
+          case "S": out.push(front ? N.SE : N.SO); break;
+          case "TH": out.push(N.TH, N.TH); break;
+          case "J": out.push(front ? N.HE : N.HO, front ? N.HE : N.HO); break;
+          case "F": out.push(N.FF, N.FF); break;
+          case "CH": out.push(N.CH); break;
+          case "M": out.push(N.MM); break;
+          case "N": {
+            const nx = u[i + 1] && u[i + 1].k;
+            if (nx === "G" || nx === "K" || nx === "J") out.push(front ? N.NGE : N.NGO); else out.push(front ? N.NE : N.NO);
+            break;
+          }
+          case "NY": out.push(N.NE, N.FAST, N.IY); break;
+          case "L": out.push(front ? N.LE : N.LO); break;
+          case "Y": out.push(N.FAST, N.IY); break;
+          case "W": out.push(N.WW); break;
+          case "R": out.push(N.ED); break;
+          case "RR": out.push(N.ED, N.FAST, N.UX, N.ED, N.FAST, N.UX, N.ED); break;
+        }
+      });
+    });
+    return out;
+  }
+
+  /* Convierte una línea. Devuelve {codes, errors}. [XX ..] inserta códigos SpeakJet. */
+  function convert(line, theta) {
+    const codes = [], errors = [];
+    let needGap = false;
+    const word = list => { if (needGap) codes.push(WORD); codes.push.apply(codes, list); needGap = true; };
+    const parts = String(line).split(/(\[[^\]]*\])/);
+    for (const part of parts) {
+      if (part.startsWith("[") && part.endsWith("]")) {
+        const tokens = part.slice(1, -1).trim().split(/[\s,]+/).filter(Boolean), raw = [];
+        for (let i = 0; i < tokens.length; i++) {
+          const t = tokens[i].replace(/^\\/, "").toUpperCase();
+          if (t in ARG) {
+            const v = Number(tokens[++i]);
+            if (!Number.isInteger(v) || v < 0 || v > 254) errors.push(t + " necesita un número de 0 a 254"); else raw.push(ARG[t], v);
+          } else if (t in NAMES) raw.push(NAMES[t]);
+          else if (/^\d+$/.test(t) && ((+t <= 8) || [14, 15, 16, 18, 31].includes(+t) || (+t >= 128 && +t <= 254))) raw.push(+t);
+          else errors.push("código desconocido: " + tokens[i]);
+        }
+        if (raw.length) word(raw);
+        continue;
+      }
+      const text = part.toLowerCase().normalize("NFC").replace(/\d+/g, d => " " + numberWords(Number(d)) + " ");
+      const tokens = text.match(/[a-záéíóúüñ]+|[,;:.!?]/g) || [];
+      for (const t of tokens) {
+        if (/^[,;:]$/.test(t)) { codes.push(2); }
+        else if (/^[.!?]$/.test(t)) { codes.push(2, 2); }
+        else { const w = wordCodes(t, theta); if (w.length) word(w); }
+      }
+    }
+    while (codes.length && codes[codes.length - 1] <= 6) codes.pop();
+    return {codes: codes, errors: errors};
+  }
+
+  const BYCODE = {};
+  for (const k in NAMES) if (!(NAMES[k] in BYCODE)) BYCODE[NAMES[k]] = k;
+  const ARGNAME = {};
+  for (const k in ARG) ARGNAME[ARG[k]] = k;
+  function describe(codes) {
+    const out = [];
+    for (let i = 0; i < codes.length; i++) {
+      const c = codes[i];
+      if (c === SYL) out.push("·"); else if (c === WORD) out.push("/");
+      else if (c in ARGNAME) out.push(ARGNAME[c] + " " + codes[++i]);
+      else out.push(BYCODE[c] || String(c));
+    }
+    return out.join(" ");
+  }
+  return {convert, describe, NAMES, SYL, WORD};
+})();
+
+/* ============ Sketches (cada uno es un motor de voces + una mezcla) ============ */
+const clamp = (v, a, b) => v < a ? a : v > b ? b : v;
+const PRESETS = [
+  {
+    id: "fixed", name: "BLEEP DRUM v1.0 corregido (samples)",
+    desc: "El firmware actual: 4 samples, pitch por pot, volumen con SHIFT + pot y reverse con SHIFT + botón. La mezcla se escala y se centra en 128.",
+    LEN: null,
+    voice: function voice(ch, s) {
+      // s.table[ch]: bytes sin signo; s.idx[ch]: posición; s.rev[ch]: disparado con SHIFT (reverse)
+      const last = s.len[ch] - 2;
+      let i = s.idx[ch];
+      if (s.rev[ch]) i = last - i;
+      i = Math.max(0, Math.min(last, i));
+      return s.table[ch][i] - 127;
+    },
+    mix: function mix(sum) {
+      return Math.max(0, Math.min(255, (sum >> 1) + 128));
+    }
+  },
+  {
+    id: "synth", name: "BLEEP DRUM SYNTH v1.0 (síntesis, firmware)",
+    desc: "Réplica exacta del firmware sintetizado a 12,5 kHz y 12 bits. Kick y caja al estilo 808 de Mutable Instruments Peaks, hat de 6 osciladores y tom modal con caída de tono (Kirby y Sandler, DAFx-20).",
+    synth: true, rate: SYNTH.RATE, roles: ["Kick", "Caja", "Hat", "Tom"], LEN: [258, 258, 258, 258]
+  },
+  {
+    id: "voice", name: "BLEEP VOICE v1.0 (oscilador + filtro, firmware)",
+    desc: "El módulo como voz: 5 modelos de oscilador y filtro multimodo resonante a 15,6 kHz. Réplica verificada del firmware; familias de sonido inspiradas en Mutable Instruments Plaits.",
+    osc: true, rate: VOICE.RATE, roles: ["Frecuencia", "Fine", "Corte", "Resonancia"], LEN: [258, 258, 258, 258]
+  },
+  {
+    id: "talk", name: "BLEEP TALK v1.1 (voz estilo SpeakJet, firmware)",
+    desc: "Interpreta códigos SpeakJet con un sintetizador de formantes propio y el filtro resonante del módulo. Réplica verificada del firmware v1.1: síntesis a 13,9 kHz y salida interpolada a 27,8 kHz.",
+    talk: true, rate: TALK.RATE, roles: ["Tono", "Voz", "Corte", "Resonancia"], LEN: [258, 258, 258, 258]
+  },
+  {
+    id: "orig", name: "Original con la mezcla recortada (bug)",
+    desc: "Como estaba antes: la suma con signo se recorta a 0..255, así que solo pasa la mitad positiva de la onda. Escúchalo y compáralo con el corregido.",
+    LEN: null,
+    voice: function voice(ch, s) {
+      const last = s.len[ch] - 2;
+      let i = s.idx[ch];
+      if (s.rev[ch]) i = last - i;
+      i = Math.max(0, Math.min(last, i));
+      return s.table[ch][i] - 127;
+    },
+    mix: function mix(sum) {
+      return Math.max(0, Math.min(255, sum));   // sin offset: media onda
+    }
+  },
+  {
+    id: "dds", name: "DDS: osciloscopios con envolvente",
+    desc: "Cada canal es un oscilador por acumulador de fase (cuadrada, sierra, triángulo, seno). El pot cambia tono y duración.",
+    LEN: [3000, 3000, 3000, 3000],
+    voice: function voice(ch, s) {
+      const phase = (s.acc[ch] >> 3) & 255;                 // 0..255
+      const env = 1 - s.idx[ch] / s.len[ch];                // decae a 0
+      const w = [
+        phase < 128 ? 1 : -1,                               // cuadrada
+        phase / 127.5 - 1,                                  // sierra
+        phase < 128 ? phase / 63.75 - 1 : 3 - phase / 63.75,// triángulo
+        Math.sin(phase / 256 * 2 * Math.PI)                 // seno
+      ][ch];
+      return Math.round(w * env * 100);
+    },
+    mix: function mix(sum) {
+      return Math.max(0, Math.min(255, (sum >> 1) + 128));
+    }
+  },
+  {
+    id: "float", name: "Boceto de percusión (coma flotante)",
+    desc: "Kick con barrido de tono, clap de ruido, hat de ruido corto y bajo senoidal. No usa tablas: todo se calcula en cada tick.",
+    LEN: [3200, 2600, 700, 5200],
+    voice: function voice(ch, s) {
+      const t = s.idx[ch], n = s.len[ch], env = 1 - t / n;
+      if (ch === 0) {                                       // kick: seno que baja de 160 a 45 Hz
+        const ph = 45 * t / 12195 + 115 * 0.02 * (1 - Math.exp(-t / 244));
+        return Math.round(Math.sin(2 * Math.PI * ph) * 120 * env * env);
+      }
+      if (ch === 1) return Math.round((s.rnd() * 2 - 1) * 90 * env * env);        // clap: ruido
+      if (ch === 2) return Math.round((s.rnd() * 2 - 1) * 60 * env * env * env);  // hat: ruido corto
+      return Math.round(Math.sin(2 * Math.PI * 55 * t / 12195) * 110 * env);      // bajo 55 Hz
+    },
+    mix: function mix(sum) {
+      return Math.max(0, Math.min(255, (sum >> 1) + 128));
+    }
+  }
+];
+function presetSource(p) {
+  if (p.talk) return "// Réplica de la interrupción de speech.cpp (solo lectura). El código de la placa está en\n// firmware/BLEEP_TALK_v1.0/\n\n" + TALK.tick.toString().replace(/^ {2}/gm, "");
+  if (p.osc) return "// Réplica de la interrupción de voice.cpp (solo lectura). El código de la placa está en\n// firmware/BLEEP_VOICE_v1.0/\n\n" + VOICE.tick.toString().replace(/^ {2}/gm, "");
+  if (p.synth) return "// Réplica de synth.cpp (solo lectura). El código de la placa está en\n// firmware/BLEEP_DRUM_SYNTH_v1.0/synth.cpp\n\n" + SYNTH.tick.toString().replace(/^ {2}/gm, "");
+  const len = p.LEN ? p.LEN : "null  /* null = usa las longitudes de las tablas de samples */";
+  return "// Muestras que dura cada canal antes de terminar\nconst LEN = " + (Array.isArray(len) ? "[" + len.join(", ") + "]" : len) + ";\n\n" +
+    "// Se llama en cada tick por cada canal sonando. Devuelve -127..128\n" + p.voice.toString().replace(/^ {4}/gm, "") + "\n\n" +
+    "// Recibe la suma de los 4 canales y devuelve el valor del DAC (0..255)\n" + p.mix.toString().replace(/^ {4}/gm, "") + "\n";
+}
+
+/* ============ Motor: replica de DDS.ino + triggers.cpp + sequencer.cpp + led.cpp ============ */
+const E = {
+  tick: 0, step: 0, mode: 0, recmode: 1,
+  trig: [0, 0, 0, 0], idx: [0, 0, 0, 0], acc: [0, 0, 0, 0],
+  pot: [POT_DEFAULT, POT_DEFAULT, POT_DEFAULT, POT_DEFAULT], cv: [64, 64, 64, 64],
+  pitchAdc: [POT_DEFAULT, POT_DEFAULT, POT_DEFAULT, POT_DEFAULT], volAdc: [1023, 1023, 1023, 1023], volume: [255, 255, 255, 255],
+  pickup: [0, 0, 0, 0], pickupSide: [0, 0, 0, 0], lastLayer: 0, rev: [0, 0, 0, 0],
+  seq: [
+    [1,0,0,0,1,0,0,0,1,0,0,0,1,0,0,0],
+    [0,0,0,0,1,0,0,0,0,0,0,0,1,0,0,0],
+    [0,0,1,0,0,0,1,0,0,0,1,0,0,0,1,0],
+    [1,0,0,0,0,0,1,0,0,0,1,0,0,0,0,0]
+  ],
+  stepTriggered: [0, 0, 0, 0], push: [0, 0, 0, 0],
+  btn: [0, 0, 0, 0], gate: [0, 0, 0, 0], shift: 0, recBtn: 0, playBtn: 0, tapBtn: 0, prev: {rec: 0, play: 0, tap: 0},
+  clkState: 0, lastExt: null, stepPeriod: 125, tempo: 125, userTempo: 0, seqStopped: 0, nextStep: 125, tapLast: 0, resetReq: 0,
+  extOn: false, bpm: 110, nextExt: 0,
+  preset: PRESETS[0], len: FW.len.slice(), table: FW.tables.slice(), userLen: null,
+  dac: 128, ring: new Uint8Array(512), ringPos: 0, decim: 0, seed: 12345,
+  rnd() { this.seed ^= this.seed << 13; this.seed ^= this.seed >>> 17; this.seed ^= this.seed << 5; return ((this.seed >>> 0) % 65536) / 65536; }
+};
+E.ring.fill(128);
+const ms = () => E.msNow;
+const curRate = () => E.preset.rate || RATE;
+E.msNow = 0; E.syn = SYNTH.create();
+
+function restart(c, rev) { E.idx[c] = 0; E.acc[c] = 0; E.trig[c] = 1; E.rev[c] = rev ? 1 : 0; if (E.preset.synth) SYNTH.trigger(E.syn, c, rev); }
+function advanceStep() { E.step = (E.step + 1) % 16; E.stepTriggered.fill(0); }
+
+function updateClock() {
+  const now = ms();
+  if (E.extOn && now >= E.nextExt) {                 // generador de reloj externo
+    E.clkState = 1;
+    E.nextExt = Math.max(E.nextExt + 60000 / (E.bpm * 4), now - 1);
+  }
+  if (E.resetReq) {                                  // flanco de entrada en RESET
+    E.resetReq = 0; E.step = 15; E.stepTriggered.fill(0); E.nextStep = now + E.stepPeriod;
+  }
+  if (E.clkState) {
+    E.clkState = 0; E.lastExt = now; if (!E.userTempo) E.stepPeriod = 0; E.nextStep = now + E.stepPeriod; advanceStep(); return;
+  }
+  const extActive = E.lastExt !== null && now - E.lastExt < 1500;
+  if (!extActive && E.stepPeriod && now >= E.nextStep) { E.nextStep += E.stepPeriod; advanceStep(); }
+}
+function tapTempo() {
+  const now = ms(), dt = now - E.tapLast;
+  if (E.tapLast !== 0 && dt >= 100 && dt <= 2000) { E.stepPeriod = E.tempo = dt / 4; E.userTempo = 1; E.seqStopped = 0; E.nextStep = now + E.stepPeriod; }
+  E.tapLast = now;
+}
+function toggleSequence() {                          // SHIFT + PLAY
+  if (!E.seqStopped && E.stepPeriod) { E.seqStopped = 1; E.stepPeriod = 0; }
+  else { E.seqStopped = 0; E.stepPeriod = E.tempo; E.step = 15; E.nextStep = ms(); }
+}
+function clearStep() { for (let c = 0; c < 4; c++) E.seq[c][E.step] = 0; }
+
+function firmwareLoop() {                            // updateTriggers()
+  if (E.preset.osc) { oscLoop(); return; }
+  if (E.preset.talk) { talkLoop(); return; }
+  updateClock();
+  // updateCVs(): cada pot controla pitch, o volumen con SHIFT. Al cambiar de capa
+  // el parámetro nuevo no se mueve hasta que el pot lo recoge (llega a su valor o lo cruza).
+  const layer = E.shift ? 1 : 0, changed = layer !== E.lastLayer;
+  E.lastLayer = layer;
+  for (let c = 0; c < 4; c++) {
+    const raw = E.pot[c], target = layer ? E.volAdc[c] : E.pitchAdc[c], diff = raw - target;
+    if (changed) { E.pickup[c] = 1; E.pickupSide[c] = diff > 0 ? 1 : -1; }
+    if (E.pickup[c] && (Math.abs(diff) <= 12 || (diff > 0 ? 1 : -1) !== E.pickupSide[c])) E.pickup[c] = 0;
+    if (!E.pickup[c]) { if (layer) E.volAdc[c] = raw; else E.pitchAdc[c] = raw; }
+    E.cv[c] = (E.pitchAdc[c] >> 1) + 1;
+    if (E.preset.id === "fixed") E.cv[c] = Math.max(32, E.cv[c]);   // tope grave del firmware
+    E.volume[c] = E.volAdc[c] >> 2;
+  }
+  if (E.recBtn && !E.prev.rec) E.recmode = E.recmode ? 0 : 1;
+  if (E.playBtn && !E.prev.play) { if (E.shift) toggleSequence(); else E.mode = E.mode ? 0 : 1; }
+  if (E.tapBtn && !E.prev.tap) { if (E.shift) clearStep(); else tapTempo(); }
+  E.prev.rec = E.recBtn; E.prev.play = E.playBtn; E.prev.tap = E.tapBtn;
+  for (let c = 0; c < 4; c++) {
+    if (E.seq[c][E.step] && !E.stepTriggered[c]) { restart(c, 0); E.stepTriggered[c] = 1; }
+  }
+  for (let c = 0; c < 4; c++) {                      // triggerSound(c, estado)
+    if (E.btn[c] || E.gate[c]) {
+      if (!E.push[c]) { restart(c, E.shift); if (E.mode) E.seq[c][E.step] = 1; }
+      E.push[c] = 1;
+    } else E.push[c] = 0;
+  }
+}
+
+function isrTick() {                                 // ISR(TIMER2_COMPA_vect)
+  if ((E.tick & 63) === 0) firmwareLoop();           // el loop() corre entre interrupciones
+  E.tick++;
+  E.msNow += 1000 / curRate();
+  const p = E.preset, v = [0, 0, 0, 0];
+  if (p.osc) { oscIsr(); return; }
+  if (p.talk) { talkIsr(); return; }
+  if (p.synth) {                                     // ISR de synth.cpp
+    if ((E.tick & 63) === 1) SYNTH.update(E.syn, E.cv);
+    E.dac = SYNTH.tick(E.syn, E.volume) / 16;        // 12 bits -> escala 0..255
+    for (let c = 0; c < 4; c++) { E.trig[c] = E.syn.active[c]; E.idx[c] = E.syn.t[c] >> 8; }
+    if ((++E.decim & 7) === 0) { E.ring[E.ringPos] = E.dac; E.ringPos = (E.ringPos + 1) & 511; }
+    return;
+  }
+  let sum = 0;
+  for (let c = 0; c < 4; c++) if (E.trig[c]) { v[c] = ((p.voice(c, E) | 0) * E.volume[c]) >> 8; sum += v[c]; }
+  for (let c = 0; c < 4; c++) if (E.trig[c]) {
+    E.acc[c] += E.cv[c];
+    E.idx[c] = E.acc[c] >>> 6;
+    if (E.idx[c] >= E.len[c] - 2) { E.trig[c] = 0; E.idx[c] = 0; E.acc[c] = 0; }
+  }
+  E.dac = clamp(p.mix(sum) | 0, 0, 255);
+  if ((++E.decim & 7) === 0) { E.ring[E.ringPos] = E.dac; E.ringPos = (E.ringPos + 1) & 511; }
+}
+
+/* ============ BLEEP VOICE: réplica de ui.cpp (botones, capas de potenciómetros y LED) ============ */
+const OSC = {
+  s: null, waveOf: [2, 0, 0, 0, 0], model: 0, fmode: 0, drone: 1, octave: 0,
+  sec: [96, 120, 96, 255], prim: [420, 512, 800, 200], prev: {play: 0, tap: 0, rec: 0, drone: 0},
+  shiftWas: 0, moved: [0, 0, 0, 0], ref: [0, 0, 0, 0], side: [0, 0, 0, 0], blinkCount: 0, blinkStart: 0, rstTicks: 0
+};
+const OSC_COLORS = [0b001, 0b010, 0b100, 0b011, 0b101];
+const oscControls = () => ({coarse: OSC.prim[0], fine: OSC.prim[1], cutoff: OSC.prim[2], res: OSC.prim[3],
+  timbre: OSC.sec[0], decay: OSC.sec[1], envAmt: OSC.sec[2], volume: OSC.sec[3],
+  model: OSC.model, wave: OSC.waveOf[OSC.model], fmode: OSC.fmode, drone: OSC.drone, octave: OSC.octave});
+const DRUM_STATE = {pot: [126, 126, 126, 126], pitchAdc: [126, 126, 126, 126], volAdc: [1023, 1023, 1023, 1023]};
+
+function oscBlink(n) { OSC.blinkCount = n; OSC.blinkStart = E.msNow; }
+
+function oscLoop() {
+  const now = E.msNow, shift = E.shift ? 1 : 0;
+  if (E.extOn && now >= E.nextExt) {                       // jack CLOCK: dispara la envolvente
+    OSC.s.pluck = 1; E.lastExt = now;
+    E.nextExt = Math.max(E.nextExt + 60000 / (E.bpm * 4), now - 1);
+  }
+  if (E.resetReq) { E.resetReq = 0; OSC.rstTicks = 40; }    // jack RESET: sincronismo duro
+  const n = VOICE.WAVES[OSC.model].length;
+  if (E.playBtn && !OSC.prev.play) { OSC.waveOf[OSC.model] = (OSC.waveOf[OSC.model] + (shift ? n - 1 : 1)) % n; oscBlink(OSC.waveOf[OSC.model] + 1); }
+  if (E.tapBtn && !OSC.prev.tap) { OSC.model = (OSC.model + (shift ? 4 : 1)) % 5; oscBlink(OSC.waveOf[OSC.model] + 1); }
+  if (E.recBtn && !OSC.prev.rec) { OSC.fmode = (OSC.fmode + 1) % 3; oscBlink(OSC.fmode + 1); }
+  const droneBtn = (E.btn[3] || E.gate[3]) ? 1 : 0;
+  if (droneBtn && !OSC.prev.drone) OSC.drone = OSC.drone ? 0 : 1;
+  OSC.prev = {play: E.playBtn, tap: E.tapBtn, rec: E.recBtn, drone: droneBtn};
+  OSC.octave = ((E.btn[2] || E.gate[2]) ? 1 : 0) - ((E.btn[1] || E.gate[1]) ? 1 : 0);
+
+  for (let c = 0; c < 4; c++) {
+    const raw = E.pot[c];
+    if (shift && !OSC.shiftWas) { OSC.ref[c] = raw; OSC.moved[c] = 0; }
+    if (shift) {
+      if (!OSC.moved[c] && Math.abs(raw - OSC.ref[c]) > 16) OSC.moved[c] = 1;
+      if (OSC.moved[c]) { OSC.sec[c] = raw >> 2; E.volAdc[c] = raw; }
+    } else {
+      if (OSC.shiftWas && OSC.moved[c]) { E.pickup[c] = 1; OSC.side[c] = raw > OSC.prim[c] ? 1 : -1; }
+      if (E.pickup[c]) { const d = raw - OSC.prim[c]; if (Math.abs(d) <= 12 || (d > 0 ? 1 : -1) !== OSC.side[c]) E.pickup[c] = 0; }
+      if (!E.pickup[c] && (Math.abs(raw - OSC.prim[c]) > 1 || raw === 0 || raw >= 1022)) OSC.prim[c] = raw;
+    }
+    E.pitchAdc[c] = OSC.prim[c];
+  }
+  OSC.shiftWas = shift;
+  VOICE.update(OSC.s, oscControls());
+}
+
+function oscIsr() {
+  const v = VOICE.tick(OSC.s, (E.btn[0] || E.gate[0]) ? 1 : 0, OSC.rstTicks > 0 ? 0 : 1);
+  if (OSC.rstTicks > 0) OSC.rstTicks--;
+  E.dac = v / 16;
+  E.ring[E.ringPos] = E.dac; E.ringPos = (E.ringPos + 1) & 511;   // sin diezmar: se ve la forma de onda
+}
+
+function oscLed() {
+  let color = E.shift ? 0b111 : OSC_COLORS[OSC.model];
+  if (OSC.blinkCount) {
+    const phase = Math.floor((E.msNow - OSC.blinkStart) / 90);
+    if (phase >= OSC.blinkCount * 2 + 1) OSC.blinkCount = 0;
+    else if (!(phase & 1)) color = 0;
+  }
+  return {r: !!(color & 1), g: !!(color & 2), b: !!(color & 4)};
+}
+
+/* ============ BLEEP TALK: réplica de ui.cpp ============ */
+const TUI = {
+  s: TALK.create(), mode: 0, fmode: 0, voct: 0, sec: [128, 128, 128, 255], prim: [512, 64, 1023, 150], pot: null,
+  prev: {play: 0, tap: 0, rec: 0, pads: [0, 0, 0, 0]}, shiftWas: 0, moved: [0, 0, 0, 0], ref: [0, 0, 0, 0], side: [0, 0, 0, 0],
+  blinkCount: 0, blinkStart: 0, flashUntil: 0, frameDiv: 0, image: null
+};
+const TALK_COLORS = [0b001, 0b010, 0b100, 0b011];
+function talkApplyControls() {
+  Object.assign(TUI.s.tc, {pitch: TUI.prim[0], voice: TUI.prim[1], cutoff: TUI.prim[2], res: TUI.prim[3],
+    speed: TUI.sec[0], tract: TUI.sec[1], intonation: TUI.sec[2], volume: TUI.sec[3], fmode: TUI.fmode, voct: TUI.voct});
+}
+function talkBlink(n) { TUI.blinkCount = n; TUI.blinkStart = E.msNow; }
+function talkPulse() { TALK.trigger(TUI.s, TUI.mode); TUI.flashUntil = E.msNow + 60; }
+
+function talkLoop() {
+  const now = E.msNow, shift = E.shift ? 1 : 0;
+  if (E.extOn && now >= E.nextExt) {          // reloj de prueba: un compás por frase, un pulso por palabra o sílaba
+    talkPulse();
+    const every = 60000 / E.bpm * (TUI.mode === 1 || TUI.mode === 2 ? 1 : 4);
+    E.nextExt = Math.max(E.nextExt + every, now + every / 2);
+  }
+  if (E.oneClock) { E.oneClock = 0; talkPulse(); }
+  if (E.resetReq) { E.resetReq = 0; TALK.reset(TUI.s); }
+  for (let k = 0; k < 4; k++) {
+    const down = (E.btn[k] || E.gate[k]) ? 1 : 0;
+    if (down && !TUI.prev.pads[k]) {
+      if (k === 0 && !shift) talkPulse();            // trigger del canal 1: avanza según el modo
+      else { TALK.say(TUI.s, shift ? k + 4 : k); TUI.flashUntil = now + 60; }
+    }
+    TUI.prev.pads[k] = down;
+  }
+  if (E.playBtn && !TUI.prev.play) { if (shift) TALK.stop(TUI.s); else talkPulse(); }
+  if (E.tapBtn && !TUI.prev.tap) { if (shift) TALK.reset(TUI.s); else { TUI.mode = (TUI.mode + 1) % 4; talkBlink(TUI.mode + 1); } }
+  if (E.recBtn && !TUI.prev.rec) {
+    if (shift) { TUI.voct = TUI.voct ? 0 : 1; talkBlink(TUI.voct + 1); }
+    else { TUI.fmode = (TUI.fmode + 1) % 3; talkBlink(TUI.fmode + 1); }
+  }
+  TUI.prev.play = E.playBtn; TUI.prev.tap = E.tapBtn; TUI.prev.rec = E.recBtn;
+  for (let c = 0; c < 4; c++) {
+    const raw = E.pot[c];
+    if (shift && !TUI.shiftWas) { TUI.ref[c] = raw; TUI.moved[c] = 0; }
+    if (shift) {
+      if (!TUI.moved[c] && Math.abs(raw - TUI.ref[c]) > 16) TUI.moved[c] = 1;
+      if (TUI.moved[c]) { TUI.sec[c] = raw >> 2; E.volAdc[c] = raw; }
+    } else {
+      if (TUI.shiftWas && TUI.moved[c]) { E.pickup[c] = 1; TUI.side[c] = raw > TUI.prim[c] ? 1 : -1; }
+      if (E.pickup[c]) { const d = raw - TUI.prim[c]; if (Math.abs(d) <= 12 || (d > 0 ? 1 : -1) !== TUI.side[c]) E.pickup[c] = 0; }
+      if (!E.pickup[c] && (Math.abs(raw - TUI.prim[c]) > 1 || raw === 0 || raw >= 1022)) TUI.prim[c] = raw;
+    }
+    E.pitchAdc[c] = TUI.prim[c];
+  }
+  TUI.shiftWas = shift;
+  talkApplyControls();
+}
+
+function talkIsr() {
+  if (++TUI.frameDiv >= 69) { TUI.frameDiv = 0; TALK.frame(TUI.s); }
+  E.dacPrev = E.dac;
+  E.dac = TALK.tick(TUI.s) / 16;
+  if ((++E.decim & 3) === 0) { E.ring[E.ringPos] = E.dac; E.ringPos = (E.ringPos + 1) & 511; }
+}
+
+function talkLed() {
+  let color = E.shift ? 0b111 : TALK_COLORS[TUI.mode];
+  if (E.msNow < TUI.flashUntil) color = 0;
+  if (TUI.blinkCount) {
+    const phase = Math.floor((E.msNow - TUI.blinkStart) / 90);
+    if (phase >= TUI.blinkCount * 2 + 1) TUI.blinkCount = 0;
+    else if (!(phase & 1)) color = 0;
+  }
+  return {r: !!(color & 1), g: !!(color & 2), b: !!(color & 4)};
+}
+
+/* cada familia de firmware guarda sus propios potenciómetros */
+const family = p => p.osc ? "osc" : p.talk ? "talk" : "drum";
+function enterFamily(from, to) {
+  if (family(from) === family(to)) { if (to.osc) OSC.s = VOICE.create(); return; }
+  const stores = {osc: OSC, talk: TUI, drum: DRUM_STATE};
+  const old = stores[family(from)];
+  old.pot = E.pot.slice();
+  if (family(from) === "drum") { old.pitchAdc = E.pitchAdc.slice(); old.volAdc = E.volAdc.slice(); }
+  if (family(from) === "talk") TALK.stop(TUI.s);
+  const key = family(to), next = stores[key];
+  if (key === "drum") {
+    E.pot = next.pot.slice(); E.pitchAdc = next.pitchAdc.slice(); E.volAdc = next.volAdc.slice();
+    E.volume = E.volAdc.map(v => v >> 2); E.lastLayer = 0; E.extOn = false; E.nextStep = E.msNow + E.stepPeriod;
+  } else {
+    E.pot = (next.pot || next.prim).slice(); next.prim = E.pot.slice(); next.shiftWas = 0;
+    E.pitchAdc = next.prim.slice(); E.volAdc = next.sec.map(v => v * 4);
+    if (key === "osc") { OSC.s = VOICE.create(); E.extOn = true; }
+    else { E.extOn = false; talkApplyControls(); }        // en BLEEP TALK habla solo cuando se lo pides
+  }
+  E.nextExt = E.msNow; E.pickup = [0, 0, 0, 0]; E.ring.fill(128);
+  const b = document.getElementById("extBtn"); b.setAttribute("aria-pressed", E.extOn); b.textContent = E.extOn ? "Activo" : "Apagado";
+}
+
+/* ============ Audio ============ */
+let actx = null, node = null, audioOn = false, tickFrac = 0, lp = 0, smooth = false;
+function startAudio() {
+  const AC = window.AudioContext || window.webkitAudioContext;
+  if (!AC) { document.getElementById("audioState").textContent = "sin WebAudio"; return; }
+  actx = actx || new AC();
+  actx.resume();
+  if (!node) {
+    node = actx.createScriptProcessor(2048, 0, 1);
+    node.onaudioprocess = e => {
+      const out = e.outputBuffer.getChannelData(0);
+      for (let i = 0; i < out.length; i++) {
+        tickFrac += curRate() / actx.sampleRate;
+        while (tickFrac >= 1) { isrTick(); tickFrac -= 1; }
+        const level = E.preset.talk && tickFrac < 0.5 ? (E.dacPrev + E.dac) / 2 : E.dac;
+        let x = (level - 128) / 128 * (E.preset.osc ? 0.3 : E.preset.talk ? 0.55 : 0.7);
+        if (smooth) { lp += 0.35 * (x - lp); x = lp; }
+        out[i] = x;
+      }
+    };
+    node.connect(actx.destination);
+  }
+  audioOn = true;
+}
+function stopAudio() { audioOn = false; if (actx) actx.suspend(); }
+setInterval(() => {                                  // sin audio, la simulación corre igual para verla
+  if (audioOn) return;
+  const n = Math.round(curRate() * 0.02);
+  for (let i = 0; i < n; i++) isrTick();
+}, 20);
+
+/* ============ Interfaz ============ */
+const $ = id => document.getElementById(id);
+const strips = $("strips");
+const cellRefs = [], padRefs = [], progRefs = [], potLbl = [], potName = [];
+CH.forEach((ch, c) => {
+  const el = document.createElement("div");
+  el.className = "strip"; el.style.setProperty("--c", "var(" + ch.c + ")");
+  el.innerHTML =
+    '<div class="top"><span class="name"><i class="dot"></i>' + ch.name + '</span><span class="role" id="role' + c + '">' + ch.role + '</span></div>' +
+    '<div class="steps" id="steps' + c + '"></div>' +
+    '<div class="pot"><label for="pot' + c + '"><span id="potn' + c + '">Pitch</span><b class="mono" id="potv' + c + '"></b></label>' +
+    '<input type="range" id="pot' + c + '" min="0" max="1023" value="' + POT_DEFAULT + '"></div>' +
+    '<div class="vol" id="vol' + c + '"><span>VOL</span><div class="bar"><i id="vbar' + c + '"></i></div><b class="mono" id="vpct' + c + '"></b></div>' +
+    '<button class="pad" id="pad' + c + '" aria-label="Disparar canal ' + (c + 1) + '">' + ch.key + ' · TRIG<span class="prog" id="prog' + c + '"></span></button>';
+  strips.appendChild(el);
+  const grid = el.querySelector(".steps"), cells = [];
+  for (let s = 0; s < 16; s++) {
+    const b = document.createElement("button");
+    b.className = "cell" + (s % 4 === 0 ? " beat" : ""); b.setAttribute("aria-label", "Canal " + (c + 1) + " paso " + (s + 1));
+    b.onclick = () => { E.seq[c][s] = E.seq[c][s] ? 0 : 1; };
+    grid.appendChild(b); cells.push(b);
+  }
+  cellRefs.push(cells); padRefs.push(el.querySelector(".pad")); progRefs.push(el.querySelector(".prog")); potLbl.push(el.querySelector("#potv" + c)); potName.push(el.querySelector("#potn" + c));
+  el.querySelector("#pot" + c).oninput = e => { E.pot[c] = +e.target.value; };
+  const pad = el.querySelector(".pad");
+  pad.addEventListener("pointerdown", e => { e.preventDefault(); E.btn[c] = 1; pad.classList.add("down"); });
+  ["pointerup", "pointerleave", "pointercancel"].forEach(t => pad.addEventListener(t, () => { E.btn[c] = 0; pad.classList.remove("down"); }));
+});
+
+$("audioBtn").onclick = () => {
+  if (!audioOn) { startAudio(); $("audioBtn").textContent = "Parar audio"; $("audioState").textContent = "audio activo"; }
+  else { stopAudio(); $("audioBtn").textContent = "Iniciar audio"; $("audioState").textContent = "audio apagado"; }
+};
+$("extBtn").onclick = e => {
+  E.extOn = !E.extOn; e.target.setAttribute("aria-pressed", E.extOn); e.target.textContent = E.extOn ? "Activo" : "Apagado";
+  E.nextExt = ms();
+};
+$("bpm").oninput = e => { E.bpm = +e.target.value; $("bpmVal").textContent = E.bpm; };
+const hold = (id, key) => {
+  const b = $(id);
+  b.addEventListener("pointerdown", e => { e.preventDefault(); E[key] = 1; });
+  ["pointerup", "pointerleave", "pointercancel"].forEach(t => b.addEventListener(t, () => { E[key] = 0; }));
+};
+hold("tapBtn", "tapBtn"); hold("playBtn", "playBtn"); hold("recBtn", "recBtn"); hold("shiftBtn", "shift");
+$("resetBtn").onclick = () => { E.resetReq = 1; };
+addEventListener("keydown", e => {
+  if (e.repeat || /INPUT|TEXTAREA|SELECT/.test(e.target.tagName)) return;
+  const k = e.key.toLowerCase();
+  if ("1234".includes(k) && k) { E.btn[+k - 1] = 1; padRefs[+k - 1].classList.add("down"); }
+  else if (k === "t") E.tapBtn = 1; else if (k === "p") E.playBtn = 1; else if (k === "r") E.recBtn = 1; else if (k === "s") E.shift = 1;
+});
+addEventListener("keyup", e => {
+  if (/INPUT|TEXTAREA|SELECT/.test(e.target.tagName)) return;
+  const k = e.key.toLowerCase();
+  if ("1234".includes(k) && k) { E.btn[+k - 1] = 0; padRefs[+k - 1].classList.remove("down"); }
+  else if (k === "t") E.tapBtn = 0; else if (k === "p") E.playBtn = 0; else if (k === "r") E.recBtn = 0; else if (k === "s") E.shift = 0;
+});
+
+/* ----- módulo físico (panel T37; posiciones tomadas de la placa V3) ----- */
+const NS = "http://www.w3.org/2000/svg";
+const sv = (tag, attrs, parent) => { const e = document.createElementNS(NS, tag); for (const k in attrs) e.setAttribute(k, attrs[k]); if (parent) parent.appendChild(e); return e; };
+const polar = (cx, cy, r, deg) => { const a = deg * Math.PI / 180; return [cx + r * Math.cos(a), cy + r * Math.sin(a)]; };
+const arcPath = (cx, cy, r, a0, a1) => { const p0 = polar(cx, cy, r, a0), p1 = polar(cx, cy, r, a1); return "M" + p0[0].toFixed(2) + " " + p0[1].toFixed(2) + "A" + r + " " + r + " 0 " + ((a1 - a0) > 180 ? 1 : 0) + " 1 " + p1[0].toFixed(2) + " " + p1[1].toFixed(2); };
+const potAngle = v => 135 + v / 1023 * 270;
+const JX = [18, 73, 126, 180], KX = [25, 74, 124, 174], R1 = 79, R2 = 137, R3 = 192, KY = 245, PADY = 355, TY = 432, TX = [46, 81, 117, 152];
+const modRefs = {knob: [], pad: [], tact: {}, led: null, ledGlow: null, out: null, clk: null};
+const releaseEvents = ["pointerup", "pointerleave", "pointercancel"];
+(function buildModule() {
+  const svg = sv("svg", {viewBox: "0 0 200 505", class: "msvg", role: "img", "aria-label": "Panel del módulo BLEEP DRUM"}, $("module"));
+  sv("rect", {width: 200, height: 505, rx: 2, style: "fill:var(--mod)"}, svg);
+  [[21, 11], [178, 11], [21, 494], [178, 494]].forEach(p => sv("rect", {x: p[0] - 10, y: p[1] - 4.5, width: 20, height: 9, rx: 4.5, style: "fill:var(--bg)"}, svg));
+  const txt = (x, y, s, size, extra) => { const t = sv("text", Object.assign({x: x, y: y, "font-size": size, "text-anchor": "middle"}, extra || {}), svg); t.textContent = s; return t; };
+  txt(104, 24, "BLEEP DRUM", 14, {"letter-spacing": "2.4"});
+  txt(99, 488, "T37", 8, {"letter-spacing": "1.5"});
+  txt(99, 59, "tr", 7); txt(18, 112, "CLOCK", 6.2); txt(73, 112, "RESET", 6.2); txt(180, 113, "OUT", 6.2); txt(99, 166, "PITCH", 7);
+  ["PLAY", "REC", "TAP", "SHIFT"].forEach((n, i) => txt(TX[i], 405, n, 6.2));
+  // trazas de cada columna: jack de pitch -> potenciómetro -> pad
+  CH.forEach((ch, c) => {
+    const l = sv("path", {d: "M" + JX[c] + " " + (R3 + 14) + "L" + KX[c] + " " + (KY - 26) + "M" + KX[c] + " " + (KY + 26) + "L" + KX[c] + " " + (PADY - 19), fill: "none", "stroke-width": 1.4, "stroke-linecap": "round", opacity: 0.55}, svg);
+    l.style.stroke = "var(" + ch.c + ")";
+  });
+  const jack = (x, y, label, onDown, onUp) => {
+    const g = sv("g", {}, svg);
+    sv("circle", {cx: x, cy: y, r: 16.5, style: "fill:var(--mod-ring)"}, g);
+    const ring = sv("circle", {cx: x, cy: y, r: 11.5, style: "fill:#6c7378"}, g);
+    sv("circle", {cx: x, cy: y, r: 6.8, fill: "#040506"}, g);
+    const t = sv("title", {}, g); t.textContent = label;
+    if (onDown) {
+      const hit = sv("circle", {cx: x, cy: y, r: 18, fill: "transparent", class: "hit"}, g);
+      hit.addEventListener("pointerdown", e => { e.preventDefault(); onDown(); });
+      if (onUp) releaseEvents.forEach(t2 => hit.addEventListener(t2, onUp));
+    }
+    return ring;
+  };
+  CH.forEach((ch, c) => jack(JX[c], R1, "Gate de " + ch.name + " (mantén pulsado)", () => { E.gate[c] = 1; }, () => { E.gate[c] = 0; }));
+  modRefs.clk = jack(JX[0], R2, "CLOCK: activa el reloj de prueba (BLEEP TALK no lo usa)", () => { if (!E.preset.talk) $("extBtn").click(); });
+  jack(JX[1], R2, "RESET: envía un pulso", () => { E.resetReq = 1; });
+  modRefs.out = jack(JX[3], R2, "OUT (la señal se oye con «Iniciar audio»)");
+  CH.forEach((ch, c) => jack(JX[c], R3, "Entrada de CV de pitch (no simulada)"));
+  // LED RGB
+  modRefs.ledGlow = sv("circle", {cx: JX[2], cy: R2, r: 12, fill: "#000", opacity: 0}, svg);
+  modRefs.led = sv("circle", {cx: JX[2], cy: R2, r: 5.2, fill: "#1b1f21", stroke: "#586166", "stroke-width": 1}, svg);
+  const lt = sv("title", {}, modRefs.led); lt.textContent = "LED RGB";
+  // potenciómetros con anillo de volumen
+  CH.forEach((ch, c) => {
+    const cx = KX[c], cy = KY;
+    const g = sv("g", {class: "knob", tabindex: 0, role: "slider", "aria-label": "Potenciómetro " + ch.name + " (pitch; con SHIFT, volumen)", "aria-valuemin": 0, "aria-valuemax": 1023}, svg);
+    sv("circle", {cx: cx, cy: cy, r: 25, fill: "transparent"}, g);
+    sv("path", {d: arcPath(cx, cy, 22, 135, 405), fill: "none", "stroke-width": 3.4, "stroke-linecap": "round", style: "stroke:var(--mod-dim)"}, g);
+    const vol = sv("path", {d: "", fill: "none", "stroke-width": 3.4, "stroke-linecap": "round"}, g); vol.style.stroke = "var(" + ch.c + ")";
+    const pdot = sv("circle", {r: 2.8, fill: "#fff"}, g);
+    const target = sv("circle", {r: 4.8, fill: "none", "stroke-width": 1.6}, g); target.style.stroke = "var(" + ch.c + ")";
+    sv("circle", {cx: cx, cy: cy, r: 14, fill: "#161a1c", "stroke-width": 1.5, class: "body", style: "stroke:var(--mod-ring)"}, g);
+    const tick = sv("line", {x1: cx + 3, y1: cy, x2: cx + 12, y2: cy, stroke: "#fff", "stroke-width": 2, "stroke-linecap": "round"}, g);
+    const set = v => { E.pot[c] = clamp(Math.round(v), 0, 1023); };
+    let drag = null;
+    g.addEventListener("pointerdown", e => { e.preventDefault(); g.focus(); g.setPointerCapture(e.pointerId); drag = {y: e.clientY, v: E.pot[c]}; });
+    g.addEventListener("pointermove", e => { if (drag) set(drag.v + (drag.y - e.clientY) * 5); });
+    ["pointerup", "pointercancel"].forEach(t => g.addEventListener(t, () => { drag = null; }));
+    g.addEventListener("wheel", e => { e.preventDefault(); set(E.pot[c] - Math.sign(e.deltaY) * 24); }, {passive: false});
+    g.addEventListener("keydown", e => {
+      const k = e.key, st = e.shiftKey ? 100 : 20;
+      if (k === "ArrowUp" || k === "ArrowRight") { set(E.pot[c] + st); e.preventDefault(); }
+      else if (k === "ArrowDown" || k === "ArrowLeft") { set(E.pot[c] - st); e.preventDefault(); }
+    });
+    modRefs.knob.push({g: g, vol: vol, pdot: pdot, target: target, tick: tick, cx: cx, cy: cy});
+  });
+  // pads grandes (pulsadores de canal)
+  CH.forEach((ch, c) => {
+    const g = sv("g", {}, svg);
+    const pad = sv("circle", {cx: KX[c], cy: PADY, r: 17.5, class: "hit"}, g); pad.style.fill = "var(" + ch.c + ")";
+    sv("circle", {cx: KX[c], cy: PADY, r: 12, fill: "none", stroke: "#000", "stroke-opacity": 0.18, "stroke-width": 1.2, "pointer-events": "none"}, g);
+    const t = sv("title", {}, g); t.textContent = "Pad " + ch.name + " (tecla " + ch.key + ")";
+    pad.addEventListener("pointerdown", e => { e.preventDefault(); E.btn[c] = 1; });
+    releaseEvents.forEach(t2 => pad.addEventListener(t2, () => { E.btn[c] = 0; }));
+    modRefs.pad.push(pad);
+  });
+  // pulsadores PLAY / REC / TAP / SHIFT
+  [["PLAY", "playBtn"], ["REC", "recBtn"], ["TAP", "tapBtn"], ["SHIFT", "shift"]].forEach((d, i) => {
+    const g = sv("g", {}, svg);
+    sv("circle", {cx: TX[i], cy: TY, r: 12, fill: "none", style: "stroke:var(--mod-ring)", "stroke-width": 1.2}, g);
+    const b = sv("circle", {cx: TX[i], cy: TY, r: 8, style: "fill:#23282b", class: "hit"}, g);
+    const t = sv("title", {}, g); t.textContent = d[0];
+    b.addEventListener("pointerdown", e => { e.preventDefault(); E[d[1]] = 1; });
+    releaseEvents.forEach(t2 => b.addEventListener(t2, () => { E[d[1]] = 0; }));
+    modRefs.tact[d[1]] = b;
+  });
+})();
+
+function drawModule() {
+  const shift = !!E.shift;
+  modRefs.knob.forEach((k, c) => {
+    k.vol.setAttribute("d", arcPath(k.cx, k.cy, 22, 135, Math.max(135.2, potAngle(E.volAdc[c]))));
+    k.vol.style.opacity = shift ? 1 : 0.32;
+    const pp = polar(k.cx, k.cy, 22, potAngle(E.pitchAdc[c]));
+    k.pdot.setAttribute("cx", pp[0].toFixed(2)); k.pdot.setAttribute("cy", pp[1].toFixed(2)); k.pdot.style.opacity = shift ? 0.85 : 0;
+    const tp = polar(k.cx, k.cy, 22, potAngle(shift ? E.volAdc[c] : E.pitchAdc[c]));
+    k.target.setAttribute("cx", tp[0].toFixed(2)); k.target.setAttribute("cy", tp[1].toFixed(2)); k.target.style.opacity = E.pickup[c] ? 1 : 0;
+    k.tick.setAttribute("transform", "rotate(" + potAngle(E.pot[c]).toFixed(1) + " " + k.cx + " " + k.cy + ")");
+    k.g.setAttribute("aria-valuenow", E.pot[c]);
+  });
+  modRefs.pad.forEach((p, c) => {
+    const on = E.btn[c] || E.gate[c] || E.trig[c];
+    p.style.opacity = on ? 1 : 0.82; p.setAttribute("stroke", "#fff"); p.setAttribute("stroke-width", on ? 3 : 0);
+  });
+  for (const k in modRefs.tact) modRefs.tact[k].style.fill = E[k] ? css("--accent") : "#23282b";
+  const led = E.preset.osc ? oscLed() : E.preset.talk ? talkLed() : {r: !E.recmode || shift, g: !E.mode, b: shift};
+  const r = led.r, gr = led.g, b = led.b, any = r || gr || b;
+  const col = any ? "rgb(" + (r ? 255 : 0) + "," + (gr ? 255 : 0) + "," + (b ? 255 : 0) + ")" : "#1b1f21";
+  modRefs.led.setAttribute("fill", col); modRefs.ledGlow.setAttribute("fill", col); modRefs.ledGlow.setAttribute("opacity", any ? 0.35 : 0);
+  const lvl = Math.abs(E.dac - 128) / 128;
+  modRefs.out.style.fill = "rgb(" + Math.round(108 + 120 * lvl) + "," + Math.round(115 + 100 * lvl) + "," + Math.round(120 - 60 * lvl) + ")";
+  const ext = !E.preset.talk && E.extOn && E.lastExt !== null && ms() - E.lastExt < 120;
+  modRefs.clk.style.fill = ext ? css("--accent") : "#6c7378";
+}
+
+/* ----- modo oscilador: textos y lecturas ----- */
+function setOscMode(on) {
+  strips.classList.toggle("osc", on); $("oscInfo").hidden = !on; $("oscGuide").open = on;
+  const pads = on ? ["Gate", "Octava −", "Octava +", "Drone"] : CH.map(() => "TRIG");
+  padRefs.forEach((p, c) => { p.firstChild.textContent = CH[c].key + " · " + pads[c]; });
+}
+const hz = f => f >= 1000 ? (f / 1000).toFixed(2) + " kHz" : f.toFixed(f < 100 ? 1 : 0) + " Hz";
+function drawOsc() {
+  const c = oscControls(), shift = !!E.shift;
+  $("oModel").textContent = VOICE.MODELS[OSC.model];
+  $("oWave").textContent = VOICE.WAVES[OSC.model][c.wave];
+  $("oFilter").textContent = ["Paso bajo", "Paso banda", "Paso alto"][OSC.fmode];
+  $("oDrone").textContent = (OSC.drone ? "Drone" : "Con gate") + (OSC.octave ? (OSC.octave > 0 ? " · +1 oct" : " · −1 oct") : "");
+  $("oTimbre").textContent = VOICE.TIMBRE[OSC.model][c.wave];
+  const freq = 8.1757989 * Math.pow(2, Math.max(0, VOICE.pitchOf(c)) / 1024);
+  let fine = c.fine - 512; fine = fine > 10 ? fine - 10 : fine < -10 ? fine + 10 : 0;
+  const cents = Math.round(Math.trunc(fine / 6) * 1200 / 1024);
+  const main = [hz(Math.min(freq, 7000)), (cents > 0 ? "+" : "") + cents + " cents", hz(30 * Math.pow(2, (c.cutoff >> 2) / 255 * 7.42)), Math.round(c.res / 1023 * 100) + "%"];
+  for (let i = 0; i < 4; i++) {
+    potName[i].textContent = shift ? ["Timbre", "Decay", "Env→corte", "Volumen"][i] : ["Frec.", "Fine", "Corte", "Reson."][i];
+    potLbl[i].textContent = (shift ? Math.round(OSC.sec[i] / 255 * 100) + "%" : main[i]) + (E.pickup[i] ? " ⟲" : "");
+    const slider = $("pot" + i); if (document.activeElement !== slider) slider.value = E.pot[i];
+    progRefs[i].style.width = "0";
+  }
+  $("stepVal").textContent = "–"; $("clkSrc").textContent = E.extOn ? "dispara envolvente" : "apagado";
+  $("modeInfo").textContent = "PLAY onda · TAP modelo · REC filtro · SHIFT segunda función";
+  $("tapInfo").textContent = "TAP cambia el modelo. RESET hace sincronismo duro.";
+  $("pmVal").textContent = shift ? "segunda función" : "función principal";
+  [["playBtn", E.playBtn], ["recBtn", E.recBtn], ["shiftBtn", E.shift], ["tapBtn", E.tapBtn]].forEach(([id, v]) => $(id).setAttribute("aria-pressed", !!v));
+}
+
+/* ----- modo voz: frases y lecturas ----- */
+const phraseUI = {codes: [], errors: [], bytes: 0};
+function phraseImage(list) {
+  const data = []; list.forEach(p => data.push(...p, 255));
+  return [83, 74, 1, list.length, data.length & 255, data.length >> 8, data.reduce((a, b) => a + b, 0) & 255, 0, ...data];
+}
+function updatePhrases() {
+  const lines = $("phraseText").value.split("\n").map(l => l.trim()).filter(Boolean);
+  const errors = [], codes = [], texts = [];
+  lines.forEach((line, i) => {
+    const r = SJTEXT.convert(line, $("theta").checked);
+    r.errors.forEach(e => errors.push("Línea " + (i + 1) + ": " + e));
+    if (r.codes.length) { codes.push(r.codes); texts.push(line); } else errors.push("Línea " + (i + 1) + ": no hay nada que decir");
+  });
+  const bytes = codes.reduce((a, c) => a + c.length + 1, 0);
+  if (!codes.length) errors.push("Escribe al menos una frase.");
+  if (codes.length > 16) errors.push("Hay " + codes.length + " frases y caben 16.");
+  if (bytes > 1008) errors.push("Las frases ocupan " + bytes + " bytes y caben 1008.");
+  Object.assign(phraseUI, {codes, errors, bytes});
+  $("phraseBytes").textContent = bytes + " / 1008 bytes";
+  $("phraseBar").style.width = Math.min(100, bytes / 1008 * 100) + "%";
+  $("phraseBar").style.background = bytes > 1008 ? "var(--warn)" : "var(--accent)";
+  setMsg("phraseErr", errors.slice(0, 4).join(". "), errors.length ? "err" : "");
+  const list = $("phraseList"); list.textContent = "";
+  codes.forEach((c, i) => {
+    const li = document.createElement("li"), btn = document.createElement("button"), box = document.createElement("div");
+    btn.textContent = "▶ " + (i + 1); btn.setAttribute("aria-label", "Decir la frase " + (i + 1));
+    btn.onclick = () => {
+      if (!E.preset.talk) { sel.value = PRESETS.findIndex(p => p.id === "talk"); sel.onchange(); }
+      if (!audioOn) $("audioBtn").click();
+      TALK.say(TUI.s, i);
+    };
+    const t = document.createElement("b"); t.textContent = texts[i];
+    const k = document.createElement("span"); k.className = "codes"; k.textContent = SJTEXT.describe(c);
+    box.append(t, k); li.append(btn, box); list.appendChild(li);
+  });
+  if (!errors.length) { TUI.image = phraseImage(codes); TALK.load(TUI.s, TUI.image); }
+  $("phraseBtn").disabled = !!errors.length || !prog.token || prog.busy;
+  $("phraseConfirm").hidden = true;
+}
+function setTalkMode(on) {
+  if (on) strips.classList.add("osc");
+  $("talkInfo").hidden = !on; $("talkPulseRow").hidden = !on; $("talkGuide").open = on;
+  if (!on) $("talkPanel").hidden = true;
+  if (on) {
+    $("talkPanel").hidden = false;
+    padRefs.forEach((p, c) => { p.firstChild.textContent = CH[c].key + " · " + (c ? "Frase " + (c + 1) : "Trigger"); });
+  }
+}
+$("clockPulse").onclick = () => { E.oneClock = 1; };
+function drawTalk() {
+  const s = TUI.s, shift = !!E.shift, now = (s.playing && s.current !== undefined) ? s.current : -1;
+  $("tMode").textContent = TALK.MODES[TUI.mode];
+  $("tPhrase").textContent = now >= 0 ? (now + 1) + " de " + s.count + " (hablando)" : "siguiente: " + (s.next + 1) + " de " + s.count;
+  $("tVoice").textContent = TALK.VOICES[s.voiceType];
+  $("tFilter").textContent = ["Paso bajo", "Paso banda", "Paso alto"][TUI.fmode] + (s.p.bypass ? " (abierto)" : "");
+  $("tScale").textContent = TUI.voct ? "1 V/oct" : "50–400 Hz";
+  [...$("phraseList").children].forEach((li, i) => li.classList.toggle("now", i === now));
+  let units = TUI.voct ? (TUI.prim[0] - 512) * 10 + 2048 : TUI.prim[0] < 512 ? 1024 + TUI.prim[0] * 2 : TUI.prim[0] * 4;
+  units = Math.max(1024, Math.min(5120, units));
+  const base = 25 * Math.pow(2, units / 1024) * TALK.T.voices[s.voiceType][2] / 64;
+  const main = [hz(base), TALK.VOICES[s.voiceType], hz(30 * Math.pow(2, (TUI.fmode === 0 ? 128 + (TUI.prim[2] >> 3) : TUI.fmode === 1 ? 128 + (TUI.prim[2] >> 4) : ((TUI.prim[2] >> 2) * 170) >> 8) / 255 * 7.42)), Math.round(TUI.prim[3] / 1023 * 100) + "%"];
+  for (let i = 0; i < 4; i++) {
+    potName[i].textContent = shift ? ["Veloc.", "Garganta", "Entonac.", "Volumen"][i] : ["Tono", "Voz", "Corte", "Reson."][i];
+    potLbl[i].textContent = (shift ? Math.round(TUI.sec[i] / 255 * 100) + "%" : main[i]) + (E.pickup[i] ? " ⟲" : "");
+    const slider = $("pot" + i); if (document.activeElement !== slider) slider.value = E.pot[i];
+    progRefs[i].style.width = "0";
+  }
+  $("stepVal").textContent = "–";
+  $("clkSrc").textContent = E.extOn ? "de prueba en el trigger 1" : "triggers manuales";
+  $("modeInfo").textContent = "PLAY habla · TAP modo · REC filtro · SHIFT segunda función";
+  $("tapInfo").textContent = "El reloj de prueba envía triggers al canal 1: uno por compás en Frase y Repetir, uno por pulso de tempo en Palabra y Sílaba.";
+  $("pmVal").textContent = shift ? "segunda función" : "función principal";
+  [["playBtn", E.playBtn], ["recBtn", E.recBtn], ["shiftBtn", E.shift], ["tapBtn", E.tapBtn]].forEach(([id, v]) => $(id).setAttribute("aria-pressed", !!v));
+}
+
+/* ----- laboratorio ----- */
+const sel = $("preset"), code = $("code");
+PRESETS.forEach((p, i) => { const o = document.createElement("option"); o.value = i; o.textContent = p.name; sel.appendChild(o); });
+function setMsg(id, text, cls) { const m = $(id); m.textContent = text; m.className = "msg " + (cls || ""); }
+function usePreset(p) {
+  enterFamily(E.preset, p);
+  E.preset = p; E.trig.fill(0); E.idx.fill(0); E.acc.fill(0); E.syn = SYNTH.create();
+  CH.forEach((ch, c) => { $("role" + c).textContent = p.roles ? p.roles[c] : p.synth === undefined && p.id !== "float" ? ch.role : "Voz " + (c + 1); });
+  $("isrRate").textContent = Math.round(p.rate || RATE).toLocaleString("es-ES") + " Hz";
+  code.readOnly = !!(p.synth || p.osc || p.talk); $("applyBtn").disabled = !!(p.synth || p.osc || p.talk);
+  setOscMode(!!p.osc);
+  setTalkMode(!!p.talk);
+  E.len = p.LEN ? p.LEN.slice() : E.table.map((t, i) => E.userLen ? E.userLen[i] : FW.len[i]);
+  $("presetDesc").textContent = p.desc;
+}
+sel.onchange = () => { const p = PRESETS[+sel.value]; code.value = presetSource(p); usePreset(p); setMsg("codeMsg", "", ""); };
+$("resetCodeBtn").onclick = () => sel.onchange();
+$("applyBtn").onclick = () => {
+  try {
+    const f = new Function('"use strict";\n' + code.value + '\nreturn {voice: voice, mix: (typeof mix === "function" ? mix : null), LEN: (typeof LEN !== "undefined" ? LEN : null)};');
+    const r = f();
+    if (typeof r.voice !== "function") throw new Error("Falta la función voice(ch, s)");
+    const test = Object.assign({}, E); test.idx = [0, 0, 0, 0]; test.acc = [0, 0, 0, 0];
+    const np = {id: "custom", name: "Código propio", desc: "Tu código, ejecutándose en el motor del simulador.",
+      LEN: Array.isArray(r.LEN) ? r.LEN : null, voice: r.voice,
+      mix: r.mix || (sum => clamp((sum >> 1) + 128, 0, 255))};
+    np.voice(0, E); np.mix(0);                         // prueba rápida: lanza el error ahora y no en la ISR
+    usePreset(np);
+    setMsg("codeMsg", "Aplicado.", "ok");
+  } catch (err) {
+    setMsg("codeMsg", err.name === "EvalError" ? "Este entorno bloquea el código editable. Los sketches de la lista sí funcionan." : "Error: " + err.message, "err");
+  }
+};
+code.value = presetSource(PRESETS[0]); usePreset(PRESETS[0]);
+
+/* ----- samples propios ----- */
+const loaders = $("loaders"), infoRefs = [];
+CH.forEach((ch, c) => {
+  const row = document.createElement("div");
+  row.className = "loadrow"; row.style.setProperty("--c", "var(" + ch.c + ")");
+  row.innerHTML = '<span class="lbl"><i class="dot"></i>' + ch.name + '</span><span class="info" id="info' + c + '"></span>' +
+    '<label class="btn" for="file' + c + '">Cargar WAV</label><input type="file" id="file' + c + '" accept="audio/*">' +
+    '<button id="rst' + c + '" title="Volver al sample original">↺</button>';
+  loaders.appendChild(row); infoRefs.push(row.querySelector(".info"));
+  row.querySelector("input").onchange = e => loadWav(c, e.target.files[0]);
+  row.querySelector("#rst" + c).onclick = () => {
+    E.table[c] = FW.tables[c]; if (E.userLen) E.userLen[c] = FW.len[c]; if (!E.preset.LEN) E.len[c] = FW.len[c];
+    refreshInfo();
+  };
+});
+function refreshInfo() {
+  let total = 0;
+  CH.forEach((ch, c) => {
+    const n = E.table[c].length; total += n;
+    infoRefs[c].textContent = (E.table[c] === FW.tables[c] ? "original · " : "tuyo · ") + n + " bytes (" + (n / RATE).toFixed(2) + " s a pitch 1)";
+  });
+  $("budgetTxt").textContent = total + " / " + FLASH_FOR_SAMPLES + " bytes";
+  const bar = $("budgetBar"); bar.style.width = Math.min(100, total / FLASH_FOR_SAMPLES * 100) + "%";
+  bar.style.background = total > FLASH_FOR_SAMPLES ? "var(--warn)" : "var(--accent)";
+  setMsg("loadMsg", total > FLASH_FOR_SAMPLES ? "No cabría en la flash del ATmega328 con el resto del firmware." : "", total > FLASH_FOR_SAMPLES ? "err" : "");
+}
+async function loadWav(c, file) {
+  if (!file) return;
+  try {
+    const AC = window.AudioContext || window.webkitAudioContext;
+    actx = actx || new AC();
+    const buf = await actx.decodeAudioData(await file.arrayBuffer());
+    const ch0 = buf.getChannelData(0), ch1 = buf.numberOfChannels > 1 ? buf.getChannelData(1) : null;
+    const ratio = buf.sampleRate / RATE, N = Math.min(Math.floor(buf.length / ratio), 8000);
+    const raw = new Float32Array(N); let peak = 1e-6;
+    for (let i = 0; i < N; i++) {
+      const x = i * ratio, i0 = Math.floor(x), f = x - i0;
+      const a = ch1 ? (ch0[i0] + ch1[i0]) / 2 : ch0[i0], b2 = ch1 ? (ch0[i0 + 1] + ch1[i0 + 1]) / 2 : ch0[i0 + 1];
+      raw[i] = a + ((b2 === undefined ? a : b2) - a) * f; peak = Math.max(peak, Math.abs(raw[i]));
+    }
+    const t = new Uint8Array(N);
+    for (let i = 0; i < N; i++) t[i] = clamp(Math.round(127 + raw[i] / peak * 127), 0, 255);
+    E.table[c] = t;
+    E.userLen = E.userLen || FW.len.slice(); E.userLen[c] = N;
+    if (!E.preset.LEN) E.len[c] = N;
+    refreshInfo();
+    if (E.preset.LEN) setMsg("loadMsg", "Sample cargado. Elige un sketch de samples para oírlo.", "ok");
+  } catch (err) { setMsg("loadMsg", "No se pudo leer ese audio: " + err.message, "err"); }
+}
+refreshInfo();
+
+
+/* ----- firmwares y programación (necesita la app local bleep_app.py) ----- */
+const BUILTIN_FW = [
+  {id: "bleep-drum-samples", name: "BLEEP DRUM v1.0 · samples", engine: "fixed", description: "Los cuatro samples originales con el firmware corregido y volumen por canal."},
+  {id: "bleep-drum-synth", name: "BLEEP DRUM SYNTH v1.0 · síntesis", engine: "synth", description: "Kick, caja, hat y tom calculados en tiempo real. Mismos controles."},
+  {id: "bleep-voice", name: "BLEEP VOICE v1.0 · oscilador + filtro", engine: "voice", description: "Oscilador con 5 modelos y filtro multimodo resonante."},
+  {id: "bleep-talk-11", name: "BLEEP TALK v1.1 · voz, audio mejorado", engine: "talk", phrases: true, description: "Voz estilo SpeakJet. Habla con cada trigger del canal 1."}
+];
+const prog = {token: null, list: BUILTIN_FW, selected: "bleep-drum-synth", busy: false};
+
+function renderFirmwares() {
+  const box = $("fwList"); box.textContent = "";
+  prog.list.forEach(f => {
+    const card = document.createElement("div"); card.className = "fw" + (f.id === prog.selected ? " sel" : "");
+    const pick = document.createElement("label"); pick.className = "fwpick";
+    const radio = document.createElement("input"); radio.type = "radio"; radio.name = "fw"; radio.checked = f.id === prog.selected;
+    radio.onchange = () => { prog.selected = f.id; $("flashConfirm").hidden = true; renderFirmwares(); };
+    const text = document.createElement("span");
+    const title = document.createElement("b"); title.textContent = f.name;
+    const desc = document.createElement("span"); desc.className = "readout"; desc.textContent = f.description + (f.size ? " · " + f.size + " bytes" : "");
+    text.append(title, desc); pick.append(radio, text); card.appendChild(pick);
+    if (f.engine && PRESETS.some(p => p.id === f.engine)) {
+      const b = document.createElement("button"); b.textContent = "Probar en el simulador";
+      b.onclick = () => { sel.value = PRESETS.findIndex(p => p.id === f.engine); sel.onchange(); $("module").scrollIntoView({behavior: "smooth", block: "center"}); };
+      card.appendChild(b);
+    }
+    box.appendChild(card);
+  });
+  const chosen = prog.list.find(x => x.id === prog.selected);
+  $("talkPanel").hidden = !((chosen && chosen.phrases) || E.preset.talk);
+}
+
+function setBusy(b) {
+  prog.busy = b;
+  ["detectBtn", "flashBtn", "flashYes", "fuseBtn", "fuseYes", "addBtn", "phraseYes"].forEach(id => { $(id).disabled = b || !prog.token; });
+  $("phraseBtn").disabled = b || !prog.token || !!phraseUI.errors.length;
+}
+
+async function api(path, body) {
+  const res = await fetch(path, body ? {method: "POST", headers: {"Content-Type": "application/json", "X-Bleep-Token": prog.token}, body: JSON.stringify(body)} : undefined);
+  const data = await res.json();
+  if (!res.ok) throw new Error(data.error || ("Error " + res.status));
+  return data;
+}
+
+const progTarget = () => ({programmer: $("pgm").value, part: $("mcu").value, slow: $("isp").value === "slow"});
+
+async function operate(path, extra, doing, msgId) {
+  msgId = msgId || "progMsg";
+  setBusy(true); setMsg(msgId, doing + " No desconectes nada.", ""); $("progLog").hidden = true;
+  try {
+    const r = await api(path, Object.assign(progTarget(), extra));
+    const log = r.steps.map(s => "— " + s.title + (s.code === 0 ? " (correcto)" : " (falló)") + "\n> " + s.command + "\n" + s.output).join("\n\n");
+    $("progLog").textContent = log; $("progLog").hidden = !log;
+    let text = r.message || (r.ok ? "Chip detectado." : "No se pudo leer el chip. Revisa alimentación, cable y driver.");
+    if (r.fuses && Object.keys(r.fuses).length) text += " Fusibles: " + Object.entries(r.fuses).map(([k, v]) => k + " 0x" + v.toString(16).toUpperCase().padStart(2, "0")).join(", ") + ".";
+    if (r.backup) text += " Copia guardada en " + r.backup + ".";
+    if (r.warning) text += " " + r.warning;
+    setMsg(msgId, text, r.ok && !r.warning ? "ok" : "err");
+  } catch (err) { setMsg(msgId, err.message, "err"); }
+  setBusy(false);
+}
+
+$("detectBtn").onclick = () => operate("/api/detect", {}, "Leyendo el chip…");
+$("flashBtn").onclick = () => {
+  const f = prog.list.find(x => x.id === prog.selected);
+  if (!f) return;
+  if (f.phrases && phraseUI.errors.length) { setMsg("progMsg", "Corrige antes las frases: " + phraseUI.errors[0], "err"); return; }
+  $("flashAsk").textContent = "Vas a borrar el chip y grabar «" + f.name + "»" + (f.phrases ? " con tus " + phraseUI.codes.length + " frases," : "") + " con " + $("pgm").selectedOptions[0].text + "." + ($("backup").checked ? "" : " Sin copia de seguridad.");
+  $("flashConfirm").hidden = false;
+};
+$("flashNo").onclick = () => { $("flashConfirm").hidden = true; };
+$("flashYes").onclick = () => { $("flashConfirm").hidden = true; const f = prog.list.find(x => x.id === prog.selected); operate("/api/flash", {firmware: prog.selected, backup: $("backup").checked, phrases: f && f.phrases ? phraseUI.codes : null}, "Grabando…"); };
+$("phraseBtn").onclick = () => {
+  $("phraseAsk").textContent = "Vas a sustituir las frases del chip por estas " + phraseUI.codes.length + " con " + $("pgm").selectedOptions[0].text + ".";
+  $("phraseConfirm").hidden = false;
+};
+$("phraseNo").onclick = () => { $("phraseConfirm").hidden = true; };
+$("phraseYes").onclick = () => {
+  $("phraseConfirm").hidden = true;
+  // se comprueba contra la versión elegida; si no es una de voz, contra la v1.1
+  const chosen = prog.list.find(x => x.id === prog.selected);
+  const fw = (chosen && chosen.phrases && chosen) || prog.list.find(x => x.id === "bleep-talk-11") || prog.list.find(x => x.phrases);
+  operate("/api/phrases", {firmware: fw ? fw.id : "", phrases: phraseUI.codes, backup: $("backup").checked}, "Grabando las frases…", "phraseMsg");
+};
+{
+  let saved = null;
+  try { saved = JSON.parse(localStorage.getItem("bleepTalkPhrases")); } catch (e) { saved = null; }
+  $("phraseText").value = saved && typeof saved.text === "string" ? saved.text : TALK.T.defaultText.join("\n");
+  $("theta").checked = !!(saved && saved.theta);
+  const keep = () => { updatePhrases(); try { localStorage.setItem("bleepTalkPhrases", JSON.stringify({text: $("phraseText").value, theta: $("theta").checked})); } catch (e) { /* sin almacenamiento: no pasa nada */ } };
+  $("phraseText").addEventListener("input", keep); $("theta").addEventListener("change", keep);
+  updatePhrases();
+}
+["pgm", "mcu", "isp", "backup"].forEach(id => $(id).addEventListener("change", () => { $("flashConfirm").hidden = true; $("fuseConfirm").hidden = true; }));
+$("fuseBtn").onclick = () => {
+  if (!$("resonator").checked) { setMsg("progMsg", "Marca antes la casilla del resonador.", "err"); return; }
+  $("fuseConfirm").hidden = false;
+};
+$("fuseNo").onclick = () => { $("fuseConfirm").hidden = true; };
+$("fuseYes").onclick = () => { $("fuseConfirm").hidden = true; operate("/api/fuses", {confirm: true, resonator: $("resonator").checked}, "Escribiendo fusibles…"); };
+$("addBtn").onclick = async () => {
+  const file = $("addFile").files[0];
+  if (!file) { setMsg("progMsg", "Elige un archivo .hex.", "err"); return; }
+  if (file.size > 200000) { setMsg("progMsg", "Ese archivo es demasiado grande para un ATmega328.", "err"); return; }
+  setBusy(true);
+  try {
+    const r = await api("/api/firmwares", {name: $("addName").value, description: $("addDesc").value, hex: await file.text()});
+    prog.list = (await api("/api/firmwares")).firmwares; prog.selected = r.id; renderFirmwares();
+    $("addName").value = ""; $("addDesc").value = ""; $("addFile").value = "";
+    setMsg("progMsg", "Firmware añadido.", "ok");
+  } catch (err) { setMsg("progMsg", err.message, "err"); }
+  setBusy(false);
+};
+
+(async function connectApp() {
+  renderFirmwares(); setBusy(false);
+  try {
+    if (location.protocol !== "http:" || !["127.0.0.1", "localhost"].includes(location.hostname)) throw new Error("sin app");
+    const st = await api("/api/status");
+    if (st.app !== "bleep-drum") throw new Error("sin app");
+    prog.token = st.token;
+    if (st.dryrun) { const o = document.createElement("option"); o.value = "dryrun"; o.textContent = "Simulado (pruebas)"; $("pgm").appendChild(o); }
+    prog.list = (await api("/api/firmwares")).firmwares;
+    if (!prog.list.some(f => f.id === prog.selected) && prog.list[0]) prog.selected = prog.list[0].id;
+    renderFirmwares();
+    $("progState").textContent = st.avrdude ? "app local conectada · avrdude " + st.avrdude : "app local conectada · falta avrdude 6.4 o posterior";
+  } catch (e) {
+    $("progState").textContent = "solo simulador";
+    setMsg("progMsg", "Para grabar la placa, abre «Iniciar BLEEP DRUM.bat» en la carpeta app. Desde esta página no se puede acceder al programador.", "");
+  }
+  setBusy(false);
+})();
+
+/* ----- dibujo ----- */
+const cv2 = $("scope"), g = cv2.getContext("2d");
+const css = n => getComputedStyle(document.documentElement).getPropertyValue(n).trim();
+function draw() {
+  const dpr = devicePixelRatio || 1, w = cv2.clientWidth, h = cv2.clientHeight;
+  if (cv2.width !== Math.round(w * dpr)) { cv2.width = Math.round(w * dpr); cv2.height = Math.round(h * dpr); }
+  g.setTransform(dpr, 0, 0, dpr, 0, 0);
+  g.fillStyle = css("--scope-bg") || "#071113"; g.fillRect(0, 0, w, h);
+  g.strokeStyle = css("--scope-grid"); g.lineWidth = 1; g.beginPath();
+  for (let i = 1; i < 4; i++) { const y = h * i / 4; g.moveTo(0, y); g.lineTo(w, y); }
+  g.stroke();
+  g.strokeStyle = css("--scope-line"); g.lineWidth = 1.6; g.beginPath();
+  let from = 0, count = 512;
+  if (E.preset.osc) {                                       // disparo en el cruce ascendente
+    count = 256;
+    for (let i = 1; i < 256; i++) if (E.ring[(E.ringPos + i - 1) & 511] < 128 && E.ring[(E.ringPos + i) & 511] >= 128) { from = i; break; }
+  }
+  for (let i = 0; i < count; i++) {
+    const v = E.ring[(E.ringPos + from + i) & 511], x = i / (count - 1) * w, y = h - 6 - v / 255 * (h - 12);
+    i ? g.lineTo(x, y) : g.moveTo(x, y);
+  }
+  g.stroke();
+
+  $("dacVal").textContent = E.dac;
+  $("stepVal").textContent = E.step + 1;
+  const extActive = E.lastExt !== null && ms() - E.lastExt < 1500;
+  $("clkSrc").textContent = extActive ? "externo" : E.stepPeriod ? "interno · " + Math.round(15000 / E.stepPeriod) + " BPM" : "parado";
+  $("pmVal").textContent = E.shift ? "volumen" : "pitch";
+  $("tapInfo").textContent = E.stepPeriod ? "Tempo interno: " + Math.round(15000 / E.stepPeriod) + " BPM (1 tap = 4 pasos)." : "Sin tempo interno. Pulsa TAP al menos 2 veces.";
+  $("modeInfo").textContent = "mode " + E.mode + " (" + (E.mode ? "graba gates" : "solo toca") + ") · recmode " + E.recmode;
+  const panelLed = E.preset.osc ? oscLed() : E.preset.talk ? talkLed() : {r: !E.recmode || !!E.shift, g: !E.mode, b: !!E.shift};
+  $("ledR").classList.toggle("on", panelLed.r);
+  $("ledG").classList.toggle("on", panelLed.g);
+  $("ledB").classList.toggle("on", panelLed.b);
+  [["playBtn", E.playBtn], ["recBtn", E.recBtn], ["shiftBtn", E.shift], ["tapBtn", E.tapBtn]].forEach(([id, v]) => $(id).setAttribute("aria-pressed", !!v));
+  for (let c = 0; c < 4; c++) {
+    const cells = cellRefs[c];
+    for (let s = 0; s < 16; s++) { cells[s].classList.toggle("on", !!E.seq[c][s]); cells[s].classList.toggle("cur", s === E.step); }
+    const pct = Math.round(E.volume[c] / 255 * 100), cvv = E.preset.id === "fixed" ? E.cv[c] : (E.pitchAdc[c] >> 1) + 1;
+    potLbl[c].textContent = E.shift ? "vol " + pct + "%" + (E.pickup[c] ? " ⟲" : "") : "×" + (cvv / 64).toFixed(2) + (E.pickup[c] ? " ⟲" : "") + " · " + pct + "%";
+    potName[c].textContent = E.shift ? "Volumen" : "Pitch";
+    const slider = $("pot" + c); if (document.activeElement !== slider) slider.value = E.pot[c];
+    $("vbar" + c).style.width = pct + "%"; $("vpct" + c).textContent = pct + "%"; $("vol" + c).classList.toggle("active", !!E.shift);
+    progRefs[c].style.width = E.trig[c] ? Math.min(100, E.idx[c] / (E.len[c] - 2) * 100) + "%" : "0";
+  }
+  if (E.preset.osc) drawOsc();
+  if (E.preset.talk) drawTalk();
+  drawModule();
+  requestAnimationFrame(draw);
+}
+requestAnimationFrame(draw);
+</script>

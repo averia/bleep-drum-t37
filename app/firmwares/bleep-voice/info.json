@@ -1,0 +1,6 @@
+{
+  "name": "BLEEP VOICE v1.0 · oscilador + filtro",
+  "engine": "voice",
+  "order": 3,
+  "description": "Oscilador con 5 modelos y filtro multimodo resonante. Con reloj propio (no depende de millis)."
+}

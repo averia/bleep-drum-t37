@@ -1,0 +1,6 @@
+{
+  "name": "BLEEP DRUM SYNTH v1.0 · síntesis",
+  "engine": "synth",
+  "order": 2,
+  "description": "Kick, caja, hat y tom calculados en tiempo real. Mismos controles. Toca los cuatro sonidos al encender. Con reloj propio (no depende de millis). El ritmo corre solo a 120 BPM; SHIFT + PLAY lo para."
+}

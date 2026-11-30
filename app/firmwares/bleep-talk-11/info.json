@@ -1,0 +1,7 @@
+{
+  "name": "BLEEP TALK v1.1 · voz, audio mejorado",
+  "engine": "talk",
+  "order": 4,
+  "phrases": true,
+  "description": "Voz estilo SpeakJet con menos ruido. Habla con cada trigger del canal 1 (pad rojo o su gate). Dice la primera frase al encender. Con reloj propio (no depende de millis)."
+}
