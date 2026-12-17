@@ -6,7 +6,7 @@ Firmwares para el módulo Eurorack BLEEP DRUM (placa V3, ATmega328P a 16 MHz y D
 
 ## La app
 
-En Windows, haz doble clic en `app/Iniciar BLEEP DRUM.bat`. Se abre el navegador con:
+En Windows, haz doble clic en `app/Iniciar BLEEP DRUM.bat`. En macOS, doble clic en `app/Iniciar BLEEP DRUM.command` (necesita `brew install python avrdude`). Se abre el navegador con:
 
 - el módulo y su simulador, con audio;
 - el editor de frases de BLEEP TALK;
